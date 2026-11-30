@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSP – Kviz za kolokvijum</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --text:#1d2330; --muted:#6b7280; --border:#d6d9df;
+          --ok:#1f9d55; --okbg:#dcf5e5; --bad:#d63b3b; --badbg:#fde2e2; --accent:#2f5bea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin-bottom:18px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+  .filters label { background:var(--card); border:1px solid var(--border); border-radius:999px; padding:6px 12px; font-size:14px; cursor:pointer; user-select:none; }
+  .filters input { margin-right:6px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--muted); margin-bottom:8px; }
+  .progress { height:6px; background:#e3e6eb; border-radius:3px; overflow:hidden; margin-bottom:16px; }
+  .progress div { height:100%; background:var(--accent); transition:width .25s; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px; }
+  .tag { display:inline-block; font-size:12px; color:var(--accent); background:#e8eefe; border-radius:6px; padding:2px 8px; margin-bottom:10px; }
+  .q { font-size:18px; font-weight:600; line-height:1.4; margin-bottom:18px; white-space:pre-line; }
+  .opt { display:block; width:100%; text-align:left; font-size:16px; padding:13px 14px; margin-bottom:10px; border:2px solid var(--border); border-radius:10px; background:#fff; cursor:pointer; color:var(--text); }
+  .opt:hover:not(:disabled) { border-color:var(--accent); }
+  .opt:disabled { cursor:default; }
+  .opt .l { font-weight:700; margin-right:8px; color:var(--muted); }
+  .opt.correct { background:var(--okbg); border-color:var(--ok); color:#0d5a2f; }
+  .opt.wrong { background:var(--badbg); border-color:var(--bad); color:#7d1a1a; }
+  .opt.correct .l, .opt.wrong .l { color:inherit; }
+  .fb { min-height:24px; font-weight:600; margin:4px 0 12px; }
+  .fb.ok { color:var(--ok); } .fb.bad { color:var(--bad); }
+  .btn { font-size:16px; padding:11px 20px; border-radius:10px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  .btn:disabled { opacity:.4; cursor:default; }
+  .btn.sec { background:#e3e6eb; color:var(--text); }
+  .actions { display:flex; gap:10px; justify-content:flex-end; }
+  .score { font-size:42px; font-weight:700; margin:6px 0; }
+  .review { margin-top:16px; text-align:left; }
+  .review div { padding:8px 10px; border-radius:8px; margin-bottom:6px; font-size:14px; }
+  .review .r-ok { background:var(--okbg); } .review .r-bad { background:var(--badbg); }
+  .total { font-size:13px; color:var(--muted); margin-top:18px; text-align:center; }
+  .imgs { display:flex; gap:10px; justify-content:center; margin:-6px 0 18px; flex-wrap:wrap; }
+  .imgs img { max-width:100%; max-height:340px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:zoom-in; object-fit:contain; }
+  .imgs.two img { max-width:calc(50% - 5px); }
+  .imgs .cap { width:100%; text-align:center; font-size:12px; color:var(--muted); margin-top:-4px; }
+  #zoom { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:10; cursor:zoom-out; }
+  #zoom img { max-width:95vw; max-height:95vh; background:#fff; border-radius:6px; }
+  kbd { background:#eee; border:1px solid #ccc; border-radius:4px; padding:0 5px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SSP – kviz za kolokvijum</h1>
+  <div class="sub">Sva pitanja nasumičnim redom, do kraja · napredak se čuva i posle zatvaranja stranice · klik na odgovor odmah pokazuje tačan (zeleno) i tvoj netačan (crveno) · tastatura: <kbd>1</kbd>–<kbd>4</kbd> za odgovor, <kbd>Enter</kbd> za dalje</div>
+
+  <div class="filters" id="filters"></div>
+
+  <div class="bar"><span id="qnum"></span><span id="live"></span></div>
+  <div class="progress"><div id="prog" style="width:0%"></div></div>
+
+  <div class="card" id="card"></div>
+  <div class="total" id="total"></div>
+</div>
+<div id="zoom" onclick="this.style.display='none'"><img alt=""></div>
+
+<script>
+// [lekcija, pitanje, tačan odgovor, netačan1, netačan2, netačan3, slika (opciono: putanja ili niz putanja)]
+const Q = [
+// ===== Lesson 2 – magnetni diskovi =====
+["L2","Današnji moderni magnetni diskovi za desktop/server okruženja imaju najčešći form factor:","3.5\" ili 2.5\"","8\" ili 5.25\"","5.25\" ili 3.5\"","1.8\" ili 1\""],
+["L2","Kod form factor-a 8\", 5.25\", 3.5\", 2.5\", 1.8\", 1\" ti brojevi u inch-ima predstavljaju:","prečnik platter-a","dužinu diska","širinu diska","poluprečnik platter-a"],
+["L2","Kod modernih magnetnih diskova broj platter-a je obično:","manji od 10","manji od 50","manji od 100","manji od 1000"],
+["L2","Platter substrate materijal na PRVIM diskovima bio je od sledećeg materijala (ili njegovih legura):","aluminijum","staklo","čelik","platina"],
+["L2","Platter substrate materijal na MODERNIM diskovima uglavnom je od (ili njegovih legura/kompozita):","staklo","gvožđe","srebro","magnezijum"],
+["L2","Slika (snimak površine aluminijumskog i staklenog platter-a) pokazuje:","da je staklo mnogo bolje (glađe) od aluminijuma","da je aluminijum mnogo bolji od stakla","da je aluminijum nešto malo bolji od stakla","da su aluminijum i staklo približno isti","slike/L2_s05_1.jpg"],
+["L2","Magnetni materijal (media) na PRVIM diskovima bio je:","iron oxide (oksid gvožđa)","thin-film (tanki film)","aluminijum oxid","platina"],
+["L2","Magnetni sloj od oksida gvožđa na prvim diskovima imao je boju:","crvenkasto-braon (boja rđe)","plavu","srebrnu (kao ogledalo)","zelenu"],
+["L2","Magnetni materijal na MODERNIM diskovima je:","materijal nanet u tankom filmu (thin-film media)","iron oxide","aluminijum oxid","srebro"],
+["L2","Prepoznajte magnetni materijal na modernim diskovima sa slike:","slika gore (srebrni, thin-film)","slika dole","obe slike odgovaraju","nijedna slika nije odgovarajuća","slike/L2_s07_1.jpg"],
+["L2","Analizirajte sliku. Isečak kružnog prstena sa slike naziva se:","sector","cylinder","platter","zone","slike/L2_s08_1.jpg"],
+["L2","Skup svih track-ova istog poluprečnika na svim površinama (platter-ima) naziva se:","cylinder","sector","zone","track"],
+["L2","Track density meri se u:","TPI","BPI","GB","MB/s"],
+["L2","Linear (bit) density meri se u:","BPI","TPI","GB","MB/s"],
+["L2","Koja formula je tačna?","Areal density = Track density × Linear density","Areal density = Track density / Linear density","Track density = Areal density × Linear density","Linear density = Track density × Areal density"],
+["L2","Floating height / flying height / head gap je reda veličine:","micro inch","100-ti deo inch-a","mili inch","nano inch"],
+["L2","Analizirajte generaciju magnetnih glava na slici (induktivne glave). Važe pravila:","čitanje i upis se realizuju potpuno istom tehnologijom","čitanje i upis se realizuju različitim tehnologijama","da li su tehnologije iste zavisi od proizvođača","da li su tehnologije iste zavisi od vremena proizvodnje",["slike/L2_s12_1.png","slike/L2_s12_2.jpg"]],
+["L2","Kod MR (magnetorezistivnih) glava važi pravilo:","čitanje i upis se realizuju različitim tehnologijama","čitanje i upis se realizuju potpuno istom tehnologijom","da li su tehnologije iste zavisi od proizvođača","da li su tehnologije iste zavisi od vremena proizvodnje"],
+["L2","Analizirajte generaciju magnetnih glava na slici (MR glava). Kapaciteti diskova ovakvih glava bili su:","1GB < C < 30GB","C < 50MB","50MB < C < 100MB","C > 30GB","slike/L2_s13_1.png"],
+["L2","Kapaciteti diskova sa GMR glavama su:","C > 30GB","C < 50MB","100MB < C < 1GB","1GB < C < 30GB"],
+["L2","Analizirajte generaciju magnetnih glava na slici. Struktura koju vidite (exchange / pinned / spacer / free layer) prvi put se javlja kod:","GMR","MR","thin-film head","MIG head","slike/L2_s14_1.png"],
+["L2","Komponenta na slici u modernoj formi realizuje se kao:","voice coil","step motor","AV motor","hidraulični motor","slike/L2_s15_1.png"],
+["L2","Servo tehnika gde se servo informacije nalaze na posebnoj, namenskoj površini platter-a naziva se:","dedicated servo","embedded servo","wedge servo","differential servo"],
+["L2","Tehnika na slici naziva se:","embedded servo","dedicated servo","wedge servo","differential servo","slike/L2_s16_1.png"],
+["L2","Komponenta na slici naziva se:","spindle motor","head actuator","head arm","head slider","slike/L2_s17_1.jpg"],
+["L2","Landing zone je:","zona bez podataka gde se platter i glava dodiruju","zona sa podacima gde se platter i glava dodiruju","zona sa podacima gde se platter i glava ne dodiruju","zona bez podataka gde se platter i glava ne dodiruju"],
+["L2","Tehnika koju vidite na slici omogućava:","bezbedan rad glava po isključenju napajanja","bezbedan rad glava u punoj brzini platter-a","bezbedan rad glava po uključenju napajanja","bezbedan rad glava u peak-u potrošnje napajanja","slike/L2_s19_1.png"],
+["L2","Na slici vidite:","configuration (jumperi)","power connector","interface connector","control interface connector","slike/L2_s20_1.jpg"],
+["L2","Na slici vidite:","interface connector","power connector","configuration (jumperi)","control interface connector","slike/L2_s21_1.jpg"],
+["L2","Na slici vidite:","disk scheduling tehniku, obično unutar kontrolne elektronike diska","disk scheduling tehniku van kontrolne elektronike diska","cache-buffering tehniku van kontrolne elektronike diska","cache-buffering tehniku unutar kontrolne elektronike diska","slike/L2_s22_1.png"],
+["L2","Koja je ovo modulacija?","FM","MFM","RLL","AM","slike/L2_s23_1.png"],
+["L2","Koja je ovo modulacija i koliko (prosečno) imate promena fluksa po bitu?","FM, 1.5","MFM, 0.75","RLL, 0.4635","FM, 2","slike/L2_s23_1.png"],
+["L2","Koja je ovo modulacija?","RLL","FM","MFM","PLL","slike/L2_s24_1.png"],
+["L2","Koliko (prosečno) promena fluksa po bitu ima MFM modulacija?","0.75","1.5","0.4635","2"],
+["L2","Koja modulacija ima najmanje promena fluksa po bitu (najveću gustinu)?","RLL","MFM","FM","AM"],
+["L2","Kakva je brzina pristupa datotekama u ljubičastoj (spoljašnjoj) i crvenoj/narandžastoj (unutrašnjoj) zoni?","osetno veća brzina u ljubičastoj zoni","brzine su iste","osetno veća brzina u crvenoj/narandžastoj zoni","ne može da se diskutuje o brzinama na osnovu slike","slike/L2_s25_1.jpg"],
+["L2","Fizičke adrese: 1,2,3,4,5,6,7,8,9…\nLogičke adrese: 1,10,2,11,3,12,4,13,5…\nTo je interleave:","2:1","1:1","1:2","3:1"],
+["L2","Kako se zove ova tehnika?","Cylinder skew","Interleaving","BZR","Head skew","slike/L2_s27_1.jpg"],
+["L2","Šta vidite na ovoj slici?","sector (format sektora: preamble, data, ECC)","platter","cylinder","zone","slike/L2_s28_1.png"],
+["L2","Pomeranje početka sektora na susednoj površini da bi se kompenzovalo vreme prebacivanja sa jedne glave na drugu naziva se:","head skew","cylinder skew","interleaving","ZBR"],
+["L2","Pomeranje početka sektora na susednom cilindru da bi se kompenzovalo vreme pomeranja glava na sledeći cilindar naziva se:","cylinder skew","head skew","interleaving","ZBR"],
+
+// ===== Lesson 3 – performanse =====
+["L3","Seek karakteristike uglavnom zavise od:","head actuator","areal density","spindle motor","disk interface"],
+["L3","Od proizvođača diskova uglavnom dobijate:","tri seek karakteristike (track-to-track, average, full stroke)","jednu seek karakteristiku","dve seek karakteristike","celu seek krivu (seek funkciju)"],
+["L3","Analizirajući seek krivu sa slike, za BLISKE seek distance najbliža funkcija je:","sqrt","linear","exponential","sin","slike/L3_s03_1.png"],
+["L3","Analizirajući seek krivu sa slike, za DALEKE seek distance najbliža funkcija je:","linear","sqrt","exponential","log","slike/L3_s03_1.png"],
+["L3","Tipična seek vremena za moderne diskove su:","2–10 msec","2–10 sec","2–10 µsec","2–10 nsec"],
+["L3","Rotational latency uglavnom zavisi od:","spindle motor","head actuator","head technology","disk interface"],
+["L3","Imate tabelu (worst-case latency = puna rotacija). Koji disk ima (prosečno) rotaciono kašnjenje od 5.6 msec?","5400 rpm","4200 rpm","7200 rpm","10000 rpm","slike/L3_s06_1.png"],
+["L3","Imate tabelu (worst-case latency = puna rotacija). Koji disk ima (prosečno) rotaciono kašnjenje od ≈4.2 msec?","7200 rpm","5400 rpm","10000 rpm","15000 rpm","slike/L3_s06_1.png"],
+["L3","Imate tabelu (worst-case latency = puna rotacija). Koji disk ima (prosečno) rotaciono kašnjenje od 2 msec?","15000 rpm","7200 rpm","10000 rpm","5400 rpm","slike/L3_s06_1.png"],
+["L3","Na šta se odnosi formula:\n(1 / (SpindleSpeed / 60)) × 0.5 × 1000 = 30000 / SpindleSpeed","rotational latency","seek","head settle time","Internal Sustained Transfer Rate (STR)"],
+["L3","Formula: Access Time = Command Overhead Time + Seek Time + Settle Time + Latency\nŠta predstavlja?","ukupno vreme mehanike diska u jednom transferu","ukupno vreme disk transfera","ukupno vreme elektronike diska u jednom transferu","ukupno vreme disk bafera u jednom transferu"],
+["L3","Internal Media Rate karakteristike uglavnom zavise od:","head technology","head actuator","disk interface","head arms"],
+["L3","Na šta se odnosi formula:\nUser Data Transfer Rate = (Spindle Speed / 60 × Sectors Per Track × 512 × 8) / 1,000,000  [Mb/s]","internal media rate","seek","rotational latency","Internal Sustained Transfer Rate (STR)"],
+["L3","Na šta se odnosi formula:\n(Number of surfaces × Sectors per track × 512) / (2 × Number of surfaces × Latency + (Number of surfaces − 1) × Head Switch Time + Cylinder Switch Time)  [MB/s]","Internal Sustained Transfer Rate (STR)","internal media rate","rotational latency","head settle time"],
+["L3","Za jedan disk važi pravilo:","internal media rate > STR","internal media rate < STR","internal media rate << STR (mnogo manji)","internal media rate = STR"],
+["L3","Na koju se tehnologiju odnosi ova slika?","SMART","Load/unload","Sector remapping","Defect Margining","slike/L3_s13_1.png"],
+["L3","Faktore: Head Flying Height, Number of Remapped Sectors, ECC Use and Error Counts, Spin-Up Time, Temperature, Data Throughput obuhvata tehnologija:","SMART","Load/unload","Sector remapping","Defect Margining"],
+
+// ===== Lesson 4 – SSD, kontroleri, PATA, SATA =====
+["L4","Ovo je:","nand flash","nor flash","može biti i nor i nand flash","nije flash tehnologija","slike/L4_s01_1.png"],
+["L4","SSD diskovi su bazirani na flash-u sa slike:","desno","levo","na obe","nijedna slika nije odgovarajuća",["slike/L4_s02_1.png","slike/L4_s02_2.png"]],
+["L4","SSD diskovi su bazirani na:","NAND flash-u","NOR flash-u","i NOR i NAND flash-u podjednako","nije flash tehnologija"],
+["L4","Ovo je osnovna komponenta za:","za obe vrste, i za nor i za nand flash","nor flash","nand flash","ne koristi se u flash tehnologijama","slike/L4_s03_1.png"],
+["L4","Osnovna komponenta flash memorije (tranzistor sa plutajućim gejtom) zove se:","FGMOS","CMOS","GMOS","FEMOS"],
+["L4","Kako se zove ova komponenta?","FEMOS","FGMOS","CMOS","GMOS","slike/L4_s04_1.png"],
+["L4","Ko je brži?","FeMOS >> FGMOS","FGMOS >> FeMOS","FGMOS > FeMOS","brzine su slične, razlika je u potrošnji"],
+["L4","Kod flash-a, ovo je proces:","writing (programming)","reading","erasing","inicijalizacije","slike/L4_s06_1.png"],
+["L4","Kod flash-a, ovo je proces:","reading","writing (programming)","erasing","inicijalizacije","slike/L4_s07_1.png"],
+["L4","Kod flash-a, ovo je proces:","reading","writing (programming)","erasing","inicijalizacije","slike/L4_s08_1.png"],
+["L4","Kod flash-a, u procesu datom na slici:","čita se 1 page informacije","čita se 1 bit informacije","upisuje se 1 page informacije","briše se 1 page informacije","slike/L4_s09_1.png"],
+["L4","Kod flash-a, ovo je proces:","writing","reading","erasing","inicijalizacije","slike/L4_s10_1.png"],
+["L4","Kod flash-a, u procesu datom na slici:","upisuje se 1 page informacije","čita se 1 page informacije","upisuje se 1 byte informacije","briše se 1 page informacije","slike/L4_s11_1.png"],
+["L4","Kod flash-a, ovo je proces:","writing","reading","erasing","inicijalizacije","slike/L4_s12_1.png"],
+["L4","Kod flash-a, u procesu datom na slici:","upisuje se 1 page informacije","čita se 1 page informacije","upisuje se 1 bit informacije","briše se 1 byte informacije","slike/L4_s13_1.png"],
+["L4","Na bazi slike:","čitaju se pages, upisuju pages, brišu se blokovi","čitaju se blocks, upisuju blocks, brišu se blocks","čitaju se pages, upisuju pages, brišu se pages","čitaju se pages, upisuju blocks, brišu se blocks","slike/L4_s14_1.png"],
+["L4","Na slici vidite koji disk kontroler?","PATA","MFM/RLL","Parallel SCSI","SATA","slike/L4_s15_1.jpg"],
+["L4","Na slici vidite koji disk kontroler?","Parallel SCSI","PATA","SATA","SAS","slike/L4_s16_1.jpg"],
+["L4","Koja je optimalna arhitektura disk kontrolera u non-RAID solucijama?","buffer controller (tracking buffer / FIFO)","compact","full caching","full caching + RAID"],
+["L4","U koju klasu spada kontroler sa slike?","full caching + RAID","compact","buffer controller (tracking buffer)","full caching","slike/L4_s17_1.jpg"],
+["L4","Maksimalna standardna PATA konfiguracija:","2 kanala / 4 uređaja","2 kanala / 2 uređaja","1 kanal / 4 uređaja","4 kanala / 8 uređaja"],
+["L4","Pravila PATA interfejsa su:","kanali su multi-task, uređaji na kanalu single-task","kanali su multi-task, uređaji na kanalu multi-task","kanali su single-task, uređaji na kanalu single-task","kanali su single-task, uređaji na kanalu multi-task"],
+["L4","PATA radi u:","PIO, DMA i ultra DMA režimu","PIO režimu isključivo","DMA režimu isključivo","DMA i ultraDMA isključivo"],
+["L4","Na bazi slike procenite interface. To je:","PATA","Parallel SCSI","SATA","SAS","slike/L4_s20_1.jpg"],
+["L4","Prvi PATA koji predstavlja visoko PERFORMANSNI interfejs bio je:","Fast ATA","EIDE","ultra33","ultra133"],
+["L4","Prvi PATA koji predstavlja visoko KAPACITIVNI interfejs bio je:","EIDE","Fast ATA","ultra66","ultra100"],
+["L4","Kako biste optimalno povezali 2 PATA diska u sistemu (jedini PATA uređaji)?","kao 2 mastera (svaki na svom kanalu)","kao master/slave na prvom kanalu","kao master/slave na drugom kanalu","kao 2 slave-a"],
+["L4","Kako biste optimalno povezali 2 PATA diska i 2 CD-a (jedini PATA uređaji)?","diskove kao mastere, CD-ove kao slave-ove","diskove kao master/slave na prvom kanalu, CD-ove na drugom","diskove kao master/slave na drugom kanalu, CD-ove na prvom","diskove kao slave-ove, CD-ove kao mastere"],
+["L4","Pogledajte PATA kablove. Za ultra PATA neophodan je:","gornji kabl (80-žilni)","donji kabl (40-žilni)","mogu oba","ne može nijedan, to nisu PATA kablovi","slike/L4_s24_1.jpg"],
+["L4","Za ultra PATA (UltraDMA 66 i brže) neophodan je:","80-žilni kabl","40-žilni kabl","34-žilni kabl","bilo koji PATA kabl"],
+["L4","Pogledajte PATA kabl. Ovakav kabl se može koristiti za:","bilo koje jumper konfiguracije","samo MA/SL jumper konfiguracije","samo CS jumper konfiguracije","nijednu, to nije PATA kabl","slike/L4_s25_1.jpg"],
+["L4","Ultra133 PATA ima takt:","33MHz","133MHz","66MHz","1.5GHz"],
+["L4","SATA je:","1-bitni (serijski) interfejs","8-bitni interfejs","16-bitni interfejs","32-bitni interfejs"],
+["L4","SATA (kao i PATA, zbog kompatibilnosti) radi u:","PIO, DMA i ultra DMA režimu","PIO režimu isključivo","DMA režimu isključivo","DMA i ultraDMA isključivo"],
+["L4","Koja je ovo tehnika?","LVD","SE","ME","CE","slike/L4_s28_1.png"],
+["L4","Koja je ovo tehnika?","8b/10b i povezuje SATA disk sa kontrolerom","8b/10b i povezuje SATA kontroler sa RAM-om","Manchester code i povezuje SATA disk sa kontrolerom","Manchester code i povezuje SATA kontroler sa RAM-om","slike/L4_s29_1.png"],
+["L4","SATA-2 ima takt:","3GHz","1.5GHz","6GHz","100MHz"],
+["L4","SATA-1 ima takt:","1.5GHz","3GHz","6GHz","1GHz"],
+["L4","SATA-3 ima takt:","6GHz","3GHz","1.5GHz","12GHz"],
+["L4","Čiji su ovo kablovi?","SATA","PATA","SCSI","MFM","slike/L4_s31_1.png"],
+["L4","Plavi kabl na slici je:","data isključivo","power isključivo","kombinacija data i power","ne može da se zaključi","slike/L4_s32_1.png"],
+
+// ===== Lesson 5 – SCSI, SAS, ATA v SCSI, Storage =====
+["L5","Maksimalna SCSI konfiguracija:","N kanala / 16 uređaja po kanalu","2 kanala / 4 uređaja po kanalu","1 kanal / 16 uređaja po kanalu","4 kanala / 8 uređaja po kanalu"],
+["L5","Na bazi slike procenite interface. To je:","Parallel SCSI","PATA","SATA","Serial SCSI (SAS)","slike/L5_s02_1.png"],
+["L5","Na bazi slike procenite interface. To je:","Parallel SCSI","PATA","SATA","RAID","slike/L5_s03_1.png"],
+["L5","Poslednji paralelni SCSI interfejs bio je:","ultra320","ultra80","ultra160","ultra640"],
+["L5","Negotiation and Domain Validation je:","pregovaranje o brzini transfera","pregovaranje o načinu komunikacije","pregovaranje o bezbednosti transfera","pregovaranje o identifikaciji"],
+["L5","Pogledajte SCSI kablove. Za početne SCSI interfejse koristili su se (gledano sa leve strane):","drugi ili treći","prvi ili drugi","prvi ili treći","drugi ili četvrti","slike/L5_s05_1.jpg"],
+["L5","Analizirajte oznake za 2 SCSI uređaja:","levi uređaj koristi samo niske naponske nivoe (LVD)","levi uređaj koristi samo visoke naponske nivoe","levi uređaj koristi i niske i visoke naponske nivoe","oznake se ne odnose na naponske nivoe","slike/L5_s07_1.png"],
+["L5","Pogledajte SCSI kontroler. Ovakav kontroler podržava maksimalni transfer rate od:","80MB/s","40MB/s","160MB/s","320MB/s","slike/L5_s08_1.jpg"],
+["L5","Pogledajte SCSI kontroler. Ovakav kontroler podržava diskove SCSI ultra40:","da","ne","uslovno","ne može da se zaključi","slike/L5_s09_1.jpg"],
+["L5","SCSI Ultra160 ima takt:","40MHz","20MHz","80MHz","160MHz"],
+["L5","Koji SCSI ima takt od 20MHz?","ultra40","ultra80","ultra160","ultra320"],
+["L5","SAS je:","1-bitni (serijski) interfejs","8-bitni interfejs","16-bitni interfejs","32-bitni interfejs"],
+["L5","Pravila SAS interfejsa su:","kanali su multi-task","kanali su single-task","za SAS-300 single-task, za SAS-600 multi-task","za SAS-600 single-task, za SAS-1200 multi-task"],
+["L5","Za SAS, tipične brzine transfera su:","300MB/s, 600MB/s, 1200MB/s","33MB/s, 66MB/s, 100MB/s, 133MB/s","40MB/s, 80MB/s, 160MB/s, 320MB/s","150MB/s, 300MB/s, 600MB/s"],
+["L5","Na SAS kontroler možete priključivati SATA diskove:","da","ne","da, ali samo na SAS-6Gb","da, ali samo na SAS-12Gb"],
+["L5","Pogledajte SCSI kabl. Za početne SCSI interfejse koristio se:","nijedan (ovo je LVD kabl sa upredenim paricama)","levi kabl","desni kabl","oba","slike/L5_s06_1.jpg"],
+["L5","Uočite komponentu sa slike (phy). Koliko ovakvih komponenti može imati jedan SAS uređaj?","jednu ili više","nijednu","samo jednu","uvek 2","slike/L5_s13_1.png"],
+["L5","Da li SAS uređaj može imati više SAS adresa?","da","ne","da, ali samo na SAS-6Gb","da, ali samo na SAS-12Gb"],
+["L5","Koliki je kapacitet SAS expander-a?","128 uređaja","16 uređaja","64 uređaja","256 uređaja","slike/L5_s16_1.png"],
+["L5","Koliki je maksimalni SAS domain?","16384 uređaja","1024 uređaja","4096 uređaja","65536 uređaja","slike/L5_s17_1.png"],
+["L5","Uočite komponentu sa slike. Ako su komponente 3Gb/s, za brzi disk kontroler koji zahteva 24Gb/s u full duplex-u potrebno je:","4 komponente","8 komponenti","24 komponente","2 komponente","slike/L5_s14_1.png"],
+["L5","Čiji su ovo kablovi?","SAS","SATA","PATA","SCSI","slike/L5_s19_1.png"],
+["L5","Prvi SAS koji se pojavio imao je takt:","3GHz","1.5GHz","6GHz","12GHz"],
+["L5","Crveni kabl sa leve strane je:","data isključivo","power isključivo","kombinacija data i power","ne može da se zaključi","slike/L5_s20_1.jpg"],
+["L5","ATA v SCSI – osetno bolje SEEK performanse ima:","SCSI","ATA","imaju slične performanse","zavisi od proizvođača"],
+["L5","ATA v SCSI – osetno bolje ROTACIONE performanse ima:","SCSI","ATA","imaju slične performanse","zavisi od proizvođača"],
+["L5","ATA v SCSI – osetno veće KAPACITETE ima:","ATA","SCSI","imaju slične kapacitete","zavisi od proizvođača"],
+["L5","Razlog velike razlike u kapacitetima ATA i SCSI diskova je:","platter dijametar","cena","magnetna tehnologija","head actuator"],
+["L5","NAS appliance je:","OS koji je merge-ovao svoje FS i ponudio ih na mrežu","OS koji je ponudio samo shared directories","raw disk IO prostor","kombinacija svega navedenog","slike/L5_s23_1.png"],
+["L5","SAN:","SAN komponente su raw disk IO prostor","SAN komponente su shared directories","SAN komponente mogu biti i raw prostor i shared directories","SAN komponente su clustered FS","slike/L5_s24_1.png"],
+["L5","Protokoli FC, iSCSI, FCIP, iFCP su:","SAN","DAS","NAS","kombinacija DAS, NAS i SAN"],
+["L5","Na slici vidite tipičan:","SAN","DAS","NAS","kombinaciju DAS, NAS i SAN","slike/L5_s26_1.png"],
+["L5","Protokoli Point-to-Point, AL, SW su protokoli:","FC","iSCSI","FCIP","iFCP"],
+["L5","Protokol koji vidite na slici je:","FC-AL","FC Point-to-Point","FC-SW","iSCSI","slike/L5_s27_1.png"],
+["L5","Protokol koji vidite na slici je:","FC-SW","FC Point-to-Point","FC-AL","iSCSI","slike/L5_s28_1.png"],
+["L5","Kod FC-AL (arbitrated loop), maksimalan broj istovremenih aktivnih komunikacija je:","1","2","4","određuje switch brojem portova"],
+["L5","Za protokol koji vidite na slici, maksimalan broj aktivnih komunikacija je:","određuje switch brojem svojih portova","1","2","4","slike/L5_s29_1.png"],
+["L5","Maksimalan broj uređaja za FC prikazan na slici je:","16M","128","16K","16G","slike/L5_s30_1.png"],
+["L5","Maksimalan broj uređaja za FC-AL je približno:","128 (127)","16K","16M","16G"],
+["L5","Tipične brzine portova na FC-SW:","1Gb/s, 2Gb/s, 4Gb/s, 10Gb/s…","3Gb/s, 6Gb/s","1.5Gb/s, 3Gb/s","3Gb/s, 6Gb/s, 12Gb/s, 18Gb/s"],
+["L5","Maksimalna dužina kabla za FC-SW je:","10km","1km","100km","1000km"],
+["L5","Maksimalna frame poruka za FC-SW je:","2K","0.5K","1K","4K"],
+["L5","FC-SW protocol layer sastoji se od:","5 slojeva (FC-0 do FC-4)","3 sloja","4 sloja","6 slojeva"],
+["L5","Tehnologije Hunt group, Striping, Multicast nalaze se u sloju:","FC-3","FC-0","FC-2","FC-4"],
+["L5","Da li je moguće prenositi IP pakete preko FC-SW i koji sloj to omogućava?","da, FC-4","ne","da, FC-2","da, FC-3"],
+["L5","Algoritam za rutiranje u FC-SW zove se:","FSPF","RIP","OSPF","IGV-1"],
+["L5","Koja class of service se za FC-SW najviše koristi?","3","1","2","4"],
+["L5","Kako se zove objekat na slici i koliko bitova ima?","FC-WWN, 64 bita","FC-WWN, 32 bita","FC-WWN, 128 bita","SAS-WWN, 64 bita","slike/L5_s35_1.png"],
+["L5","Za SAN sa slike:","SCSI paketi se pakuju u IP pakete","SCSI paketi se pakuju u FC pakete","FC paketi se pakuju u SCSI pakete","IP paketi se pakuju u SCSI pakete","slike/L5_s36_1.png"],
+["L5","Kod FCIP:","FC paketi se pakuju u IP pakete","IP paketi se pakuju u FC pakete","IP paketi se pakuju u SCSI pakete","FC paketi se pakuju u SCSI pakete"],
+["L5","Za iFCP važi:","iFCP = FCIP + iSCSI","FCIP = iFCP + iSCSI","iSCSI = FCIP + iFCP","sve su to nezavisne tehnologije"],
+];
+
+const LESSONS = { L2:"Lesson 2 – magnetni diskovi", L3:"Lesson 3 – performanse diska", L4:"Lesson 4 – SSD, PATA, SATA", L5:"Lesson 5 – SCSI, SAS, Storage" };
+const LETTERS = ["A","B","C","D"];
+
+const shuffle = a => { a = a.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const $ = id => document.getElementById(id);
+
+let active = new Set(Object.keys(LESSONS));
+let test = [], idx = 0, score = 0, answered = false, log = [];
+const store = (()=>{ try { const k="__t"; localStorage.setItem(k,"1"); localStorage.removeItem(k); return localStorage; } catch(e){ const m={}; return { getItem:k=>k in m?m[k]:null, setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; } })();
+let allRight = +store.getItem("ssp_right")||0, allTotal = +store.getItem("ssp_total")||0;
+
+function buildFilters(){
+  const f = $("filters");
+  for (const [k,v] of Object.entries(LESSONS)){
+    const n = Q.filter(q=>q[0]===k).length;
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" checked value="${k}">${v} (${n})`;
+    lab.querySelector("input").onchange = e => {
+      e.target.checked ? active.add(k) : active.delete(k);
+      if (!active.size){ e.target.checked = true; active.add(k); return; }
+      if (idx > 0 && idx < test.length && !confirm("Promena lekcija počinje kviz iz početka. Nastaviti?")){
+        e.target.checked = !e.target.checked; e.target.checked ? active.add(k) : active.delete(k); return;
+      }
+      newTest();
+    };
+    f.appendChild(lab);
+  }
+}
+
+// svih pitanja iz izabranih lekcija, nasumičnim redom
+function draw(){ return shuffle(Q.map((q,i)=>i).filter(i=>active.has(Q[i][0]))); }
+
+const SAVE_KEY = "ssp_progress";
+function save(){ store.setItem(SAVE_KEY, JSON.stringify({test, idx: answered ? idx+1 : idx, score, log, active:[...active]})); }
+function clearSave(){ store.removeItem(SAVE_KEY); }
+
+function newTest(list){ test = list || draw(); idx = 0; score = 0; log = []; clearSave(); showQ(); }
+
+function resume(){
+  try {
+    const s = JSON.parse(store.getItem(SAVE_KEY));
+    if (!s || !Array.isArray(s.test) || s.idx >= s.test.length || s.test.some(i=>!Q[i])) return false;
+    test = s.test; idx = s.idx; score = s.score; log = s.log || [];
+    if (s.active){ active = new Set(s.active); document.querySelectorAll("#filters input").forEach(i=>i.checked = active.has(i.value)); }
+    showQ(); return true;
+  } catch(e){ return false; }
+}
+
+function showQ(){
+  answered = false;
+  const q = Q[test[idx]];
+  const opts = shuffle([{t:q[2],ok:true},{t:q[3]},{t:q[4]},{t:q[5]}]);
+  $("qnum").textContent = `Pitanje ${idx+1} / ${test.length}`;
+  $("live").textContent = liveText();
+  $("prog").style.width = (idx/test.length*100)+"%";
+  const c = $("card");
+  c.innerHTML = `<span class="tag">${LESSONS[q[0]]}</span><div class="q"></div><div id="opts"></div><div class="fb" id="fb"></div>
+    <div class="actions"><button class="btn" id="next" disabled>${idx+1<test.length?"Sledeće →":"Rezultat"}</button></div>`;
+  c.querySelector(".q").textContent = q[1];
+  const pics = [].concat(q[6] || []);
+  if (pics.length){
+    const box = document.createElement("div");
+    box.className = "imgs" + (pics.length > 1 ? " two" : "");
+    pics.forEach(p=>{
+      const im = document.createElement("img"); im.src = p; im.alt = "slika uz pitanje";
+      im.onclick = () => { const z=$("zoom"); z.querySelector("img").src = p; z.style.display = "flex"; };
+      box.appendChild(im);
+    });
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = "klikni na sliku za uvećanje";
+    box.appendChild(cap);
+    c.querySelector(".q").after(box);
+  }
+  opts.forEach((o,i)=>{
+    const b = document.createElement("button");
+    b.className = "opt"; b.dataset.ok = o.ok ? "1" : "";
+    b.innerHTML = `<span class="l">${LETTERS[i]}</span>`; b.append(o.t);
+    b.onclick = () => pick(b);
+    $("opts").appendChild(b);
+  });
+  $("next").onclick = next;
+  if (c.getBoundingClientRect().top < 0) c.scrollIntoView({block:"start"});
+  renderTotal();
+}
+
+function pick(b){
+  if (answered) return; answered = true;
+  const ok = !!b.dataset.ok;
+  document.querySelectorAll(".opt").forEach(o=>{
+    o.disabled = true;
+    if (o.dataset.ok) o.classList.add("correct");
+  });
+  if (!ok) b.classList.add("wrong");
+  const fb = $("fb");
+  fb.textContent = ok ? "✓ Tačno!" : "✗ Netačno – tačan odgovor je označen zeleno.";
+  fb.className = "fb " + (ok ? "ok" : "bad");
+  if (ok) score++;
+  allTotal++; if (ok) allRight++;
+  store.setItem("ssp_right", allRight); store.setItem("ssp_total", allTotal);
+  const q = Q[test[idx]];
+  log.push({q:q[1], a:q[2], ok, i:test[idx]});
+  $("live").textContent = liveText();
+  $("next").disabled = false; $("next").focus();
+  save();
+  renderTotal();
+}
+
+function liveText(){ const wrong = log.length - score; return `Tačno: ${score} · Netačno: ${wrong}`; }
+
+function next(){
+  if (!answered) return;
+  idx++;
+  if (idx < test.length) showQ(); else showResult();
+}
+
+function showResult(){
+  $("prog").style.width = "100%";
+  $("qnum").textContent = "Kraj kviza"; $("live").textContent = "";
+  clearSave();
+  const pct = Math.round(score/test.length*100);
+  const wrong = log.filter(l=>!l.ok);
+  const c = $("card");
+  c.innerHTML = `<div style="text-align:center"><div>Rezultat</div><div class="score">${score} / ${test.length}</div><div>${pct}% · netačnih: ${wrong.length}</div></div>
+    <div class="review"></div>
+    <div class="actions" style="margin-top:14px">
+      ${wrong.length ? `<button class="btn sec" id="retry">Ponovi samo netačna (${wrong.length})</button>` : ""}
+      <button class="btn" id="again">Ponovo sva pitanja →</button></div>`;
+  const r = c.querySelector(".review");
+  const add = (txt, cls) => { const d=document.createElement("div"); d.className=cls; d.textContent=txt; r.appendChild(d); };
+  if (wrong.length) add("Netačno odgovorena pitanja (tačan odgovor posle strelice):", "");
+  wrong.forEach(l=>add("✗ "+l.q.replace(/\n/g," ")+" → "+l.a, "r-bad"));
+  if (!wrong.length) add("Sve tačno! 🎉", "r-ok");
+  $("again").onclick = () => newTest(); $("again").focus();
+  if (wrong.length) $("retry").onclick = () => newTest(shuffle(wrong.map(l=>l.i)));
+}
+
+function renderTotal(){
+  $("total").textContent = allTotal ? `Ukupno do sada: ${allRight} / ${allTotal} tačnih (${Math.round(allRight/allTotal*100)}%) · ${Q.length} pitanja u bazi` : `${Q.length} pitanja u bazi`;
+}
+
+document.addEventListener("keydown", e=>{
+  if ($("zoom").style.display === "flex"){ if (e.key==="Escape"||e.key==="Enter"){ e.preventDefault(); $("zoom").style.display="none"; } return; }
+  if (["1","2","3","4"].includes(e.key) && !answered){ const o=document.querySelectorAll(".opt")[+e.key-1]; if(o) pick(o); }
+  else if (e.key==="Enter"){ e.preventDefault(); const b=$("next")||$("again"); if(b && !b.disabled) b.click(); }
+});
+
+buildFilters(); if (!resume()) newTest();
+</script>
+</body>
+</html>
