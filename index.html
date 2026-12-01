@@ -223,6 +223,17 @@ const Q = [
 ["L5","Za SAN sa slike:","SCSI paketi se pakuju u IP pakete","SCSI paketi se pakuju u FC pakete","FC paketi se pakuju u SCSI pakete","IP paketi se pakuju u SCSI pakete","slike/L5_s36_1.png"],
 ["L5","Kod FCIP:","FC paketi se pakuju u IP pakete","IP paketi se pakuju u FC pakete","IP paketi se pakuju u SCSI pakete","FC paketi se pakuju u SCSI pakete"],
 ["L5","Za iFCP važi:","iFCP = FCIP + iSCSI","FCIP = iFCP + iSCSI","iSCSI = FCIP + iFCP","sve su to nezavisne tehnologije"],
+// ===== Zadaci i pitanja sa provere (Moodle) =====
+["L4","Date su karakteristike jednog PATA diska: max capacity 40GB, average seek time 10ms, rotational speed 7200 rpm, media speed 30 MB/s, interface Parallel ATA-133, max buffer throughput 133 MB/s, buffer 4MB.\nImate 2 takva diska u konfiguraciji Primary master – Primary slave. Pristigla su 2 zahteva, za svaki disk po jedan:\n• disk #1: sa adrese (cilindar 20, head 1, sektor 15), pročitati 20 sektora\n• disk #2: sa adrese (cilindar 880, head 0, sektor 2), pročitati 30 sektora\nKoliko je ukupno vreme trajanja pristupa bez preklapanja media i interface faze?","29.197 msec (master/slave na istom kanalu → Taccess1 + Taccess2)","10.792 msec","38.583 msec","14.712 msec (samo duži od dva pristupa)"],
+["L3","Gustina disk medijuma. Dati su parametri diska: average seek 6.3 ms, full stroke 15 ms, track-to-track 0.8 ms, 7200 rpm, data rate (media access) 20 MB/s (max one revolution time 8.33 ms), max buffer throughput 133 MB/s, buffer 16MB, MTTF 200.000 h.\nKoliki je prosečan broj sektora po stazi (zaokruživanje na veću vrednost)?","342 (20MB/s × 8.33ms ≈ 170.6KB = 341.2 sektora → 342)","171","408","334"],
+["L4","Koje kodovanje koristi SATA interfejs?","8b10b","16b32b","7b1b","Manchester"],
+["L4","Koje su brzine prenosa za Ultra DMA generaciju PATA diskova (Ultra DMA 66 / 100 / 133)?","od 66 do 133 MB/s","od 33 do 66 MB/s","od 16 do 66 MB/s","od 16 do 33 MB/s"],
+["L5","Koliko bitova podataka simultano prenosi paralelni SCSI (po najkorišćenijem standardu)?","16","8","32","64"],
+["L5","Koliko najviše uređaja možete da povežete na paralelni SCSI kontroler (prema njihovim ID brojevima)?","16","8","10","2"],
+["L4","SATA-1 ima osnovni takt od 1.5GHz. Koliki je maksimalni transfer rate?","150 MB/s (1500MHz × 1 bit × 80% za 8b10b / 8)","187.5 MB/s","133 MB/s","166 MB/s"],
+["L4","SATA diskovi moraju funkcionisati u kombinaciji master – slave?","ne","da","zavisi od načina povezivanja sa kontrolerom","da, ali samo SATA-2"],
+["L5","SCSI diskovi. Karakteristike realnog SCSI diska: Quantum Atlas 10K II, 73GB, average seek 4.7ms, 10000 rpm, media speed 54 MB/s, interface ultra 160, max buffer throughput 160 MB/s, buffer 8MB. Imate 2 takva diska u sistemu.\n• disk #1: sa adrese (cilindar 15, head 0, sektor 13), pročitati 10 sektora\n• disk #2: sa adrese (cilindar 940, head 2, sektor 1), pročitati 40 sektora\nKoliko je ukupno vreme trajanja oba disk pristupa bez preklapanja media i interface faze?","8.195 msec (SCSI je multi-task → Max(Taccess1, Taccess2))","16.443 msec","4.200 msec","7.824 msec"],
+["L4","Šta su odlike kompaktnih kontrolera diskova?","mali bafer, nemaju sopstveni CPU","bez bafera, sopstveni CPU, jednostavna dekoderska logika","veliki bafer, sopstveni CPU","veliki bafer, nemaju sopstveni CPU"],
 ];
 
 const LESSONS = { L2:"Lesson 2 – magnetni diskovi", L3:"Lesson 3 – performanse diska", L4:"Lesson 4 – SSD, PATA, SATA", L5:"Lesson 5 – SCSI, SAS, Storage" };
