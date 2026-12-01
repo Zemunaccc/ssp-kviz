@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSP – Kviz: provera i zadaci</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --text:#1d2330; --muted:#6b7280; --border:#d6d9df;
+          --ok:#1f9d55; --okbg:#dcf5e5; --bad:#d63b3b; --badbg:#fde2e2; --accent:#2f5bea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin-bottom:18px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+  .filters label { background:var(--card); border:1px solid var(--border); border-radius:999px; padding:6px 12px; font-size:14px; cursor:pointer; user-select:none; }
+  .filters input { margin-right:6px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--muted); margin-bottom:8px; }
+  .progress { height:6px; background:#e3e6eb; border-radius:3px; overflow:hidden; margin-bottom:16px; }
+  .progress div { height:100%; background:var(--accent); transition:width .25s; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px; }
+  .tag { display:inline-block; font-size:12px; color:var(--accent); background:#e8eefe; border-radius:6px; padding:2px 8px; margin-bottom:10px; }
+  .q { font-size:18px; font-weight:600; line-height:1.4; margin-bottom:18px; white-space:pre-line; }
+  .opt { display:block; width:100%; text-align:left; font-size:16px; padding:13px 14px; margin-bottom:10px; border:2px solid var(--border); border-radius:10px; background:#fff; cursor:pointer; color:var(--text); }
+  .opt:hover:not(:disabled) { border-color:var(--accent); }
+  .opt:disabled { cursor:default; }
+  .opt .l { font-weight:700; margin-right:8px; color:var(--muted); }
+  .opt.correct { background:var(--okbg); border-color:var(--ok); color:#0d5a2f; }
+  .opt.wrong { background:var(--badbg); border-color:var(--bad); color:#7d1a1a; }
+  .opt.correct .l, .opt.wrong .l { color:inherit; }
+  .fb { min-height:24px; font-weight:600; margin:4px 0 12px; }
+  .fb.ok { color:var(--ok); } .fb.bad { color:var(--bad); }
+  .btn { font-size:16px; padding:11px 20px; border-radius:10px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  .btn:disabled { opacity:.4; cursor:default; }
+  .btn.sec { background:#e3e6eb; color:var(--text); }
+  .actions { display:flex; gap:10px; justify-content:flex-end; }
+  .score { font-size:42px; font-weight:700; margin:6px 0; }
+  .review { margin-top:16px; text-align:left; }
+  .review div { padding:8px 10px; border-radius:8px; margin-bottom:6px; font-size:14px; }
+  .review .r-ok { background:var(--okbg); } .review .r-bad { background:var(--badbg); }
+  .total { font-size:13px; color:var(--muted); margin-top:18px; text-align:center; }
+  .imgs { display:flex; gap:10px; justify-content:center; margin:-6px 0 18px; flex-wrap:wrap; }
+  .imgs img { max-width:100%; max-height:340px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:zoom-in; object-fit:contain; }
+  .imgs.two img { max-width:calc(50% - 5px); }
+  .imgs .cap { width:100%; text-align:center; font-size:12px; color:var(--muted); margin-top:-4px; }
+  #zoom { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:10; cursor:zoom-out; }
+  #zoom img { max-width:95vw; max-height:95vh; background:#fff; border-radius:6px; }
+  kbd { background:#eee; border:1px solid #ccc; border-radius:4px; padding:0 5px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SSP – kviz: provera i zadaci</h1>
+  <div class="sub">Sva pitanja nasumičnim redom, do kraja · napredak se čuva i posle zatvaranja stranice · klik na odgovor odmah pokazuje tačan (zeleno) i tvoj netačan (crveno) · tastatura: <kbd>1</kbd>–<kbd>4</kbd> za odgovor, <kbd>Enter</kbd> za dalje</div>
+
+  <div class="sub" style="margin-top:-10px">Pitanja iz foldera „Провера“, rešenih primera i teorije sa predavanja. Računski zadaci: sektor = 0.5 KB, 1 MB = 1024 KB. · <a href="../">← prvi kviz (primeri test pitanja)</a></div>
+  <div class="filters" id="filters"></div>
+
+  <div class="bar"><span id="qnum"></span><span id="live"></span></div>
+  <div class="progress"><div id="prog" style="width:0%"></div></div>
+
+  <div class="card" id="card"></div>
+  <div class="total" id="total"></div>
+</div>
+<div id="zoom" onclick="this.style.display='none'"><img alt=""></div>
+
+<script>
+// [lekcija, pitanje, tačan odgovor, netačan1, netačan2, netačan3, slika (opciono: putanja ili niz putanja)]
+const Q = [
+["L2","Šta je prikazano na slici?","Unutrašnjost modernog hard diska sa označenim glavnim komponentama","Logička ploča (logic board) diska","SCSI host adapter na PCI kartici","Rastavljeni aktuator sa glavama","slike-provera/p2a_s01_1.jpg"],
+["L2","Šta je prikazano na slici?","Rastavljeni (exploded) crtež modernog hard diska sa glavnim komponentama","Šema slojeva GMR glave","Presek ZBR zona na plateru","Šema SCSI magistrale sa 16 uređaja","slike-provera/p2a_s02_1.png"],
+["L2","Platter Size – šta prikazuje slika?","Platter 5.25\" diska sa platterom 3.5\" diska postavljenim preko njega (novčić za razmeru)","Oxide platter pored thin film plattera","Platter od aluminijuma i platter od stakla","Platter podeljen na zone (Zoned Bit Recording)","slike-provera/p2a_s03_1.jpg"],
+["L2","Number of Platters – koliko plattera ima Barracuda disk sa slike?","10","4","6","12","slike-provera/p2a_s04_1.jpg"],
+["L2","Platter Substrate Materials – šta je prikazano na slici (snimak elektronskim mikroskopom)?","Površina plattera od legure aluminijuma (levo) i od stakla (desno)","Oxide medijum (levo) i thin film medijum (desno)","Ferrite glava (levo) i MR glava (desno)","Staza (levo) i sektor (desno) pod uvećanjem","slike-provera/p2a_s05_1.jpg"],
+["L2","Magnetic media – šta je prikazano na slici?","Thin film platter (gore, reflektuje kao ogledalo) pored oxide plattera (dole)","Platter od stakla (gore) i od aluminijuma (dole)","Platter 3.5\" (gore) i 2.5\" (dole)","Dedicated servo (gore) i embedded servo (dole) površina","slike-provera/p2a_s06_1.jpg"],
+["L2","Tracks and Sectors – šta su ucrtani koncentrični krugovi na plateru?","Staze (tracks)","Cilindri (cylinders)","Zone (Zoned Bit Recording)","Servo sektori","slike-provera/p2a_s07_1.jpg"],
+["L2","Areal density (BPSI – bits per square inch) se dobija kao:","Track density (TPI) × linear/recording density (BPI)","TPI + BPI","BPI / TPI","broj plattera × TPI"],
+["L2","Function of the Read/Write Heads – grafik „The Shrinking Bit Cell“ pokazuje:","smanjivanje bit ćelije (širine staze i dužine bita) sa porastom gustine zapisa","rast brzine obrtanja diska kroz generacije","smanjivanje visine leta glave kroz generacije","rast kapaciteta keša diska","slike-provera/p2a_s09_1.png"],
+["L2","Floating height / Flying height / Head gap je:","rastojanje između glave i površine plattera dok disk radi","rastojanje između dva susedna plattera","razmak između dve susedne staze","visina kućišta diska (form factor)","slike-provera/p2a_s10_1.jpg"],
+["L2","Šta ilustruje ova slika (diskutovati)?","Koliko je visina leta glave mala u odnosu na česticu prašine i ljudsku dlaku","Kako izgleda head crash posle udara","Presek thin film glave","Debljinu magnetnog sloja kod oxide medijuma","slike-provera/p2a_s11_1.png"],
+["L2","Read/Write Head Technologies – šta prikazuje slika?","Evoluciju glava za čitanje/upis (ferrite → thin film → MR → GMR)","Evoluciju plattera od oxide do thin film medijuma","Evoluciju aktuatora od stepper do voice coil motora","Evoluciju kodovanja FM → MFM → RLL","slike-provera/p2a_s12_1.png"],
+["L2","Hronološki redosled tehnologija glava za čitanje/upis je:","Ferrite → Metal-In-Gap → Thin Film → MR → GMR","Thin Film → Ferrite → MR → GMR → Metal-In-Gap","MR → GMR → Ferrite → Thin Film → Metal-In-Gap","Ferrite → MR → Thin Film → GMR → Metal-In-Gap"],
+["L2","Šta je ovo?","Ferrite glave (Ferrite Heads)","Thin film (TF) glave","Magnetoresistive (MR) glave","Giant Magnetoresistive (GMR) glave","slike-provera/p2a_s13_1.jpg"],
+["L2","Šta je ovo? (par spojenih sklopova glava, uvećano – sive „pločice“ sa namotanim kalemovima na kraju slidera)","Thin film (TF) glave","Ferrite glave","GMR glave","Voice coil aktuator","slike-provera/p2a_s14_1.jpg"],
+["L2","Šta je ovo? (bakarnu žicu zamenili su tanki „štampani“ vodovi, slider je manji)","Magnetoresistive (MR/AMR) glava","Ferrite glava","Metal-In-Gap glava","Stepper motor aktuator","slike-provera/p2a_s15_1.jpg"],
+["L2","Šta je ovo?","Struktura Giant Magnetoresistive (GMR) glave","Struktura ferrite glave","Struktura thin film plattera","Struktura spindle motora","slike-provera/p2a_s16_1.jpg"],
+["L2","Šta je ovo?","Princip rada GMR glave – 4 sloja, rotacija elektrona u „free layer“ menja otpor","Princip rada ferrite glave – namotaj oko feritnog jezgra","Princip PRML čitanja signala","Princip rada voice coil aktuatora","slike-provera/p2a_s17_1.png"],
+["L2","Šta je ovo?","Aktuator sklop (actuator assembly) – ručice, slideri i glave (platteri uklonjeni)","Spindle motor","Logička ploča diska","Sklop za parkiranje glava (load/unload ramp)","slike-provera/p2a_s18_1.jpg"],
+["L2","Šta je ovo?","Head slideri – stari (ferrite, 5.25\") i noviji, mnogo manji slider","Head arm (ručica) sa trouglastom strukturom","Ferrite i MR glava u preseku","Dva čipa keš memorije","slike-provera/p2a_s19_1.jpg"],
+["L2","Šta je ovo? (nije puna, već ima trouglastu strukturu da bi bila lakša a kruta)","Head arm – ručica glave","Head slider","Spindle","Voice coil","slike-provera/p2a_s20_1.jpg"],
+["L2","Šta je ovo? (motor se pomera u koracima, osovina sa dve metalne trake)","Stepper motor aktuator","Voice coil aktuator","Spindle motor","Servo glava","slike-provera/p2a_s21_1.jpg"],
+["L2","Šta je ovo?","Voice coil aktuator","Stepper motor aktuator","Spindle motor","Ferrite glava","slike-provera/p2a_s22_1.jpg"],
+["L2","Servo Techniques – šta prikazuje slika?","Dedicated servo (levo: cela jedna površina samo za servo) i embedded servo (desno: servo izmešan sa podacima)","Zoned Bit Recording (levo) i klasični raspored sektora (desno)","Cylinder skew (levo) i head skew (desno)","Oxide (levo) i thin film (desno) medijum","slike-provera/p2a_s23_1.png"],
+["L2","Kod dedicated servo tehnike:","jedna površina plattera sadrži samo servo informacije","servo informacije su ugrađene između podataka na svim površinama","servo informacije se čuvaju u kešu diska","servo informacije se čuvaju u firmveru logičke ploče"],
+["L2","Thermal recalibration je:","periodična korekcija položaja glava zbog pomeranja staza usled zagrevanja","hlađenje diska kada temperatura poraste","kalibracija brzine spindle motora pri startu","ponovno low-level formatiranje diska"],
+["L2","Head parking / Landing zone / Load-unload – šta se dešava sa glavama kada se disk ugasi?","glave se parkiraju u landing zonu (bez podataka) ili se izvlače na rampu (load/unload)","glave ostaju iznad poslednje čitane staze","glave se spuštaju na najspoljašniju stazu sa podacima","glave se elektronski isključe, a platteri nastavljaju da se okreću"],
+["L2","Hard Disk Spindle Motor – šta je prikazano na slici?","Spindle motor koji okreće plattere","Voice coil aktuator","Stepper motor aktuator","Ventilator za hlađenje diska","slike-provera/p2a_s26_1.jpg"],
+["L2","Continuous Power vs. Peak Power at Spin-Up – šta pokazuje grafik?","Pri startu (spin-up) disk vuče višestruko (preko 4×) veću struju nego u stabilnom radu","Pri startu disk troši manje struje nego u stabilnom radu","Potrošnja je konstantna od uključenja","Potrošnja raste linearno sa brojem pročitanih sektora","slike-provera/p2a_s27_1.png"],
+["L2","Gde je podešavanje diska na slici (zadnja strana SCSI Cheetah diska)?","Na jumper pinovima pored konektora","U BIOS čipu na logičkoj ploči","Na konektoru za napajanje","Na DIP prekidačima na kućištu","slike-provera/p2b_s01_1.jpg"],
+["L2","Šta je ovo?","Standardni 4-pinski konektor za napajanje diska (+5V i +12V)","15-pinski SATA konektor za napajanje","40-pinski IDE/ATA konektor za podatke","SCA 80-pinski konektor","slike-provera/p2b_s02_1.jpg"],
+["L2","Šta je ovo?","40-pinski IDE/ATA konektor za podatke","68-pinski SCSI konektor","4-pinski konektor za napajanje","7-pinski SATA konektor za podatke","slike-provera/p2b_s03_1.jpg"],
+["L2","IDE/ATA Configuration Jumpers – oznake MA, SL i CS znače:","Master, Slave, Cable Select","Master, Secondary, Channel Select","Main, Slave, Cache Size","Master, Speed Limit, Chip Select","slike-provera/p2b_s04_1.jpg"],
+["L2","SCSI Configuration Jumpers – šta se podešava jumperima na SCSI disku (slika)?","SCSI ID (bitovi 0–3), terminacija (Term Power) i druge opcije","Samo Master/Slave/Cable Select","Brzina obrtanja diska","Veličina keša","slike-provera/p2b_s05_1.png"],
+["L2","Šta je ovo?","Logička ploča (logic board) hard diska","SCSI host adapter","PATA kontroler kao PCI kartica","Memorijski modul keša","slike-provera/p2b_s06_1.jpg"],
+["L2","Interface Hardware – čemu služi?","Za komunikaciju diska sa kontrolerom/host adapterom u računaru preko interfejsa","Za pokretanje spindle motora","Za pozicioniranje glava","Za kodovanje podataka u fluks promene","slike-provera/p2b_s07_1.jpg"],
+["L2","Firmware diska je:","program u ROM/flash memoriji logičke ploče koji upravlja radom diska","operativni sistem računara koji upravlja diskom","drajver diska u Windows-u","deo fajl sistema na disku"],
+["L2","Multiple Command Control and Reordering – šta prikazuje slika (Quantum ORCA)?","Preuređivanje redosleda komandi da bi se smanjilo pomeranje glava i čekanje","Keširanje podataka u baferu","Raspodelu podataka po zonama","Kodovanje RLL","slike-provera/p2b_s09_1.png"],
+["L2","Cache Circuitry – koliki je keš na čipu sa slike (Seagate Barracuda, 4 Mib čip)?","512 KiB","4 MiB","32 MiB","64 KiB",["slike-provera/p2b_s10_1.png","slike-provera/p2b_s10_2.jpg"]],
+["L2","Hard Disk Form Factor – koji form factori su na slici?","5.25\", 3.5\", 2.5\", PC Card i CompactFlash","8\", 5.25\", 3.5\", 1.8\" i 1\"","3.5\", 2.5\", 1.8\", M.2 i U.2","Samo 3.5\" i 2.5\"","slike-provera/p2b_s11_1.jpg"],
+["L2","External Hard Disks – šta je na slici?","Eksterni disk (IBM Travelstar E) sa PC Card interfejs karticom","Removable tray (fioka) za disk","Eksterni SCSI RAID","NAS appliance","slike-provera/p2b_s12_1.jpg"],
+["L2","Šta je ovo?","Removable hard disk tray (mobile rack) – izvlačiva fioka za disk","Eksterni USB disk","NAS appliance","SAS expander","slike-provera/p2b_s13_1.jpg"],
+["L2","FM (Frequency Modulation) kodovanje – koliko flux promena koristi za bit 1, a koliko za bit 0?","1 → 2 promene (RR), 0 → 1 promena (RN)","1 → 1 promena, 0 → 0 promena","1 → 2 promene, 0 → 0 promena","1 → 1 promena, 0 → 2 promene"],
+["L2","Šta je ovo (talasni oblik za bajt 10001111)?","FM kodovanje","MFM kodovanje","2,7 RLL kodovanje","PRML čitanje","slike-provera/p2c_s02_1.png"],
+["L2","MFM – tabela pokazuje da je prosečan broj flux promena po bitu:","0.75","1.5","0.4635","1","slike-provera/p2c_s03_1.png"],
+["L2","Šta pokazuje poređenje FM i MFM talasnog oblika za bajt 10001111?","MFM kodira iste podatke na upola manjem prostoru (upola manje flux promena po bitu)","MFM zauzima dvostruko više prostora od FM","FM i MFM zauzimaju isti prostor","MFM zauzima trećinu prostora FM","slike-provera/p2c_s04_1.png"],
+["L2","RLL tabela – prosečan broj flux promena po bitu kod 2,7 RLL je oko:","0.4635","0.75","1.5","2","slike-provera/p2c_s05_1.png"],
+["L2","2,7 RLL u odnosu na FM – za iste podatke potrebno je:","trećina prostora koji zahteva FM","polovina prostora koji zahteva FM","isto prostora kao FM","dvostruko više prostora od FM","slike-provera/p2c_s06_1.png"],
+["L2","PRML – šta prikazuje ova slika?","Klasičnu analognu „peak detection“ – traže se pikovi (spikes) signala koji predstavljaju flux promene","PRML – uzorkovanje signala i digitalna obrada (DSP)","FM kodovanje","Zoned Bit Recording","slike-provera/p2c_s07_1.png"],
+["L2","PRML – šta prikazuje ova slika (Data Samples)?","PRML – signal se uzorkuje i analizira digitalnom obradom signala (DSP)","Analogna peak detection","Rotaciono kašnjenje","Servo signal","slike-provera/p2c_s08_1.png"],
+["L2","PRML je skraćenica od:","Partial Response, Maximum Likelihood","Parallel Read, Multiple Level","Peak Response, Modified Length","Primary Read, Master Logic"],
+["L2","Hard Disk Tracks, Cylinders and Sectors – staze na disku su:","koncentrični krugovi na površini plattera (kao godovi drveta)","jedna spiralna linija kao kod CD-a","radijalne linije od centra ka ivici","grupe sektora na različitim platterima","slike-provera/p2c_s09_1.jpg"],
+["L2","The Difference Between Tracks and Cylinders – cilindar je:","skup staza sa istim brojem (istim poluprečnikom) na svim površinama plattera","jedna staza na jednoj površini","grupa susednih sektora na jednoj stazi","skup svih staza na jednom plateru","slike-provera/p2c_s10_1.png"],
+["L2","Zoned Bit Recording – šta prikazuje slika (20 staza u 5 boja)?","Staze su grupisane u zone; spoljne zone imaju više sektora po stazi od unutrašnjih","Sve staze imaju isti broj sektora","Svaka boja je jedan platter","Svaka boja je jedan cilindar","slike-provera/p2c_s12_1.jpg"],
+["L2","Kod Zoned Bit Recording-a brzina prenosa sa medijuma je:","veća na spoljnim stazama (više sektora po obrtaju)","veća na unutrašnjim stazama","ista na svim stazama","zavisi samo od interfejsa"],
+["L2","Interleaving je:","preskakanje sektora pri numerisanju (npr. 1:2, 1:3) da bi spor kontroler stigao da obradi sektor","pomeranje početka staze na susednom cilindru","deljenje staza u zone","raspoređivanje podataka po više diskova (RAID)"],
+["L2","Cylinder and Head Skew – šta pokazuje slika sa brojevima sektora po stazama?","Pomeranje (skew) početnog sektora na susednim stazama da bi glava stigla posle prelaska staze/glave","Interleaving 1:3","Zoned Bit Recording","Defektne sektore",["slike-provera/p2c_s14_1.jpg","slike-provera/p2c_s14_2.jpg"]],
+["L2","Sector Format – standardni sektor diska ima korisnih podataka:","512 bajtova (pored zaglavlja, ECC i razmaka)","256 bajtova","1024 bajta","64 bajta"],
+["L2","Two Formatting Steps – dva koraka formatiranja su:","Low-level formatting (staze i sektori) i high-level formatting (fajl sistem)","Particionisanje i defragmentacija","Low-level formatting i RAID inicijalizacija","Fizičko i logičko brisanje"],
+["L2","Low-level formatiranje kod modernih diskova:","radi proizvođač u fabrici","radi korisnik pri svakoj instalaciji OS-a","radi operativni sistem pri high-level formatiranju","radi BIOS pri svakom pokretanju"],
+["L2","Defekti (Defects) na disku se rešavaju:","mapiranjem loših sektora na rezervne sektore (remapping)","ponovnim low-level formatiranjem od strane korisnika","zamenom plattera","smanjenjem brzine obrtanja"],
+["L2","Logical Geometry and BIOS – šta prikazuje tabela (fizička 6 glava, logička 16 glava i 63 sektora)?","Disk sistemu prikazuje logičku geometriju (16 glava, 63 sektora), a sam prevodi u stvarnu fizičku","Disk ima zaista 16 glava","BIOS menja fizičku geometriju diska","Disk ima 63 plattera","slike-provera/p2c_s18_1.png"],
+["L2","LBA, extended Int 13h – diskovi veći od koliko ne mogu da se adresiraju standardnim BIOS rutinama (traže extended Int 13h)?","8.4 GB","528 MB","137 GB","2 TB","slike-provera/p2c_s19_1.png"],
+["L3","Šta je od navedenog „performance specification“ (specifikacija performansi) diska?","seek time, latency, access time, transfer rate","veličina kućišta i boja nalepnice","garancija i cena","broj konektora i jumpera"],
+["L3","Internal vs. external performance – interne performanse diska zavise od:","mehanike i medijuma (seek, latencija, brzina sa medijuma)","brzine interfejsa i drajvera","samo veličine keša","operativnog sistema"],
+["L3","Eksterne (external) performanse diska zavise pre svega od:","interfejsa (brzine magistrale) i keša/kontrolera","brzine okretanja plattera","seek time-a","broja plattera"],
+["L3","Positioning vs. transfer performance – positioning performanse su bitne kod:","nasumičnog (random) pristupa malim fajlovima","sekvencijalnog čitanja velikih fajlova","samo pri pisanju","samo pri startovanju diska"],
+["L3","Transfer performanse diska su najbitnije kod:","sekvencijalnog čitanja/pisanja velikih fajlova","nasumičnog pristupa malim blokovima","startovanja diska","parkiranja glava"],
+["L3","Objective Performance Measurement (Benchmarking) – tri vrste benchmark-a su:","High-level (application-derived), low-level (synthetic) i „real-world“","Seek, latency i transfer","PIO, DMA i UDMA","Read, write i verify"],
+["L3","Spindle speed (brzina obrtanja) direktno utiče na:","rotaciono kašnjenje (latenciju) i brzinu prenosa sa medijuma","samo na seek time","samo na brzinu interfejsa","samo na kapacitet diska"],
+["L3","Veća areal density (gustina zapisa) najviše povećava:","brzinu prenosa sa medijuma (više podataka po obrtaju)","rotaciono kašnjenje","command overhead","brzinu interfejsa"],
+["L3","Seek time – poređaj vrednosti za Quantum Atlas V: track-to-track, average, full stroke:","0.8 ms, 6.3 ms, 15 ms","15 ms, 6.3 ms, 0.8 ms","6.3 ms, 0.8 ms, 15 ms","0.8 ms, 15 ms, 6.3 ms"],
+["L3","Settle time je:","vreme da se glave stabilizuju posle pomeranja (seek) pre početka čitanja","vreme od izdavanja komande do početka njenog izvršavanja","vreme prebacivanja sa jedne glave na drugu","pola obrtaja diska"],
+["L3","Settle time je tipično:","manji od 0.1 ms","oko 4 ms","oko 10 ms","veći od seek time-a"],
+["L3","Command overhead time je:","vreme od zadavanja komande disku do početka njenog izvršavanja („vreme reakcije“ diska)","vreme stabilizacije glava","vreme pola obrtaja","vreme prenosa preko interfejsa"],
+["L3","What is this? (tabela: spindle speed, worst-case latency, average latency)","Rotaciono kašnjenje (latency) za najčešće brzine obrtanja","Seek time za različite diskove","Brzina prenosa sa medijuma po brzini obrtanja","Access time komponente","slike-provera/p3a_s11_1.png"],
+["L3","Access Time = Command Overhead Time + Seek Time + Settle Time + ?","Latency (rotaciono kašnjenje)","Head Switch Time","Transfer Time","Cylinder Switch Time"],
+["L3","What is this? (tabela best-case / worst-case: command overhead, seek, settle, latency, total)","Access time – sa komponentama u najboljem i najgorem slučaju","Sustained transfer rate","MTBF diska","Rotaciono kašnjenje po brzinama","slike-provera/p3a_s13_1.png"],
+["L3","Interne brzine prenosa (internal transfer rates) su:","media transfer rate i sustained transfer rate","burst i interface rate","PIO i DMA rate","seek i latency"],
+["L3","Head switch time je:","vreme prebacivanja čitanja sa jedne glave na drugu unutar istog cilindra (~1–2 ms)","vreme pomeranja glava na sledeći cilindar","vreme stabilizacije glava posle seek-a","vreme od komande do početka izvršavanja"],
+["L3","Cylinder switch time je u odnosu na head switch time:","duži, jer uključuje mehaničko pomeranje aktuatora (~2–3 ms)","kraći, jer je čisto elektronski","isti","nula kod modernih diskova"],
+["L3","What is this? STR = (surfaces × sectors per track × 512) / (2 × surfaces × latency + (surfaces − 1) × head switch time + cylinder switch time)","Sustained Transfer Rate (STR)","External (interface) transfer rate","Access time","Areal density"],
+["L3","External (interface) transfer rate je:","brzina prenosa između diska (bafera) i sistema preko interfejsa","brzina čitanja sa medijuma","broj obrtaja u minuti","broj sektora po stazi"],
+["L3","CPU utilization – koji mod prenosa najviše opterećuje procesor?","PIO","DMA","Ultra DMA","Bus mastering DMA"],
+["L3","Interface bus speed utiče na:","eksternu brzinu prenosa (burst), ne na brzinu sa medijuma","seek time","rotaciono kašnjenje","gustinu zapisa"],
+["L3","File system factors – koji faktori fajl sistema utiču na performanse?","tip fajl sistema, particionisanje, veličina klastera, fragmentacija","brzina obrtanja i seek time","broj plattera i glava","tip konektora za napajanje"],
+["L3","Size and number of platter surfaces – manji prečnik plattera:","skraćuje seek (kraće pomeranje glava) i dozvoljava veću brzinu obrtanja","povećava kapacitet","povećava rotaciono kašnjenje","nema uticaja na performanse"],
+["L3","MTBF je:","srednje vreme između otkaza – statistička mera pouzdanosti, ne očekivani vek jednog diska","garantovani vek trajanja diska","dužina garancije","broj start/stop ciklusa"],
+["L3","Hard Disk Quality and Reliability Issues – navedeni faktori su:","hlađenje, buka i vibracije, upravljanje napajanjem","seek, latency, transfer","PIO, DMA, UDMA","FM, MFM, RLL"],
+["L3","Failure modes – koje vrste otkaza diska se razmatraju?","mehanički, otkaz glava, otkaz medijuma, otkaz logičke ploče/firmvera","samo softverski otkazi","samo otkaz napajanja","samo virusi"],
+["L3","Šta vidite na ovoj slici (Sample Shock Events)?","Udarne događaje po trajanju i jačini; najopasniji su jaki i kratki udari (npr. kada disk padne na sto)","Grafik temperature diska","Potrošnju struje pri startu","Uzroke gubitka podataka","slike-provera/p3b_s05_1.png"],
+["L3","Šta vidite na ovoj slici?","Head crash: udar podiže glave koje zatim udare o platter; zaštita – SPS (Shock Protection System)","Parkiranje glava na rampu","Rad voice coil aktuatora","Thermal recalibration","slike-provera/p3b_s06_1.png"],
+["L3","Šta vidite na ovoj slici (Predictable / Non-predictable)?","Princip SMART-a: predvidivi otkazi se vide kao postepen pad performansi i mogu se predvideti","Raspodelu udarnih događaja","Load/unload rampu","Rast kapaciteta diskova kroz godine","slike-provera/p3b_s07_1.png"],
+["L3","SMART je skraćenica od:","Self-Monitoring Analysis and Reporting Technology","Small Media Access and Read Technology","Serial Mode ATA Reporting Tool","Shock Monitoring And Recovery Technology"],
+["L3","Wear leveling kod hard diska (WD) znači:","glave se u mirovanju povremeno pomeraju po površini da ne bi stajale stalno na istom mestu","ravnomerno trošenje flash ćelija","ravnomerna raspodela podataka po diskovima","smanjenje brzine obrtanja u mirovanju"],
+["L3","Idle time error checking je:","proveravanje čitljivosti površine dok je disk neaktivan, uz remapiranje loših sektora","provera grešaka samo pri startu","provera grešaka u kešu","gašenje diska kada je neaktivan"],
+["L3","Fly height detection služi za:","praćenje visine leta glava – previsoko daje greške, prenisko rizikuje head crash","merenje temperature","merenje brzine obrtanja","detekciju udara"],
+["L3","Šta vidite na ovoj slici (IBM)?","Load/unload rampu – glave se pri gašenju izvlače na rampu umesto da padnu na platter","Landing zonu na unutrašnjoj stazi","Dedicated servo","Voice coil aktuator","slike-provera/p3b_s09_1.png"],
+["L3","Šta vidite na ovoj slici (Data Recovery, Ontrack)? Najčešći uzrok gubitka podataka je:","hardverski ili sistemski kvar (49%)","ljudska greška","virusi","prirodne katastrofe","slike-provera/p3b_s10_1.png"],
+["L4","Disk interfaces – diskutovati: koji tip interfejsa i kodovanja ima SATA (IDE) disk u tabeli?","RLL kodovanje, 150–300 MB/s","MFM kodovanje, 625 KB/s","RLL kodovanje, 3–133 MB/s","MFM, 5–320 MB/s","slike-provera/p4a_s01_1.png"],
+["L4","Disk interfaces – koji interfejs je „istorijski prethodnik SCSI-ja“?","SASI (Shugart Associates System Interface)","ESDI","ST-506","ATA","slike-provera/p4a_s02_1.png"],
+["L4","Koji interfejs je opisan kao „naslednik ST-412/506/ESDI integrisanjem kontrolera na sam disk“?","ATA","SCSI","SASI","SAS"],
+["L4","What is this? (24 Mbps transfer, delom kompatibilan sa ST-506, kabl od 34 linije za kontrolu i 20 pinova za podatke)","ESDI interfejs/kontroler","MFM (ST-506) kontroler","ATA kontroler","SCSI HBA",["slike-provera/p4a_s03_1.png","slike-provera/p4a_s03_2.png"]],
+["L4","What is this?","MFM disk kontroler – 16-bitna ISA / AT-bus kartica","SCSI HBA – 32-bitna PCI kartica","SATA kontroler","Fibre Channel HBA","slike-provera/p4a_s04_1.jpg"],
+["L4","What is this?","MFM kontroler WD1006","SCSI kontroler za ISA magistralu","ATA kontroler – eksterni","Full-caching RAID kontroler","slike-provera/p4a_s05_1.jpg"],
+["L4","Tri koncepta arhitekture disk kontrolera su:","Compact, Tracking-Buffer (FIFO) i Full-Caching","PIO, DMA i UDMA","DAS, NAS i SAN","Master, Slave i Cable Select"],
+["L4","What is this? (MFM kontroler na kartici i IDE disk sa kontrolerom na disku)","Compact controllers – serial to parallel: ideja za IDE (kontroler prebačen na disk)","Full-caching arhitektura","FIFO arhitektura","RAID kontroler",["slike-provera/p4a_s07_1.jpg","slike-provera/p4a_s07_2.jpg"]],
+["L4","Compact controllers – karakteristike su:","uprošćeni, mali bafer, nemaju sopstveni CPU, prosta dekoderska logika","veliki keš i sopstveni CPU","veliki FIFO bafer i DMA","hardverski RAID i keš"],
+["L4","Tipičan predstavnik compact kontrolera je:","ATA (IDE) kontroler","SCSI Ultra320 HBA","Full-caching RAID kontroler","Fibre Channel HBA"],
+["L4","What is this?","ATA kontroler (tipičan predstavnik compact kontrolera, na matičnoj ploči)","SCSI HBA","SATA RAID kontroler","FC HBA","slike-provera/p4a_s09_1.jpg"],
+["L4","What is this?","Eksterni ATA kontroler – PATA kontroler kao PCI kartica","SCSI kontroler za ISA magistralu","MFM kontroler","SAS kontroler","slike-provera/p4a_s10_1.jpg"],
+["L4","Which architecture? (Disk Interface – Large FIFO – DMA)","Tracking-buffer (FIFO) arhitektura","Compact arhitektura","Full-caching arhitektura","RAID arhitektura","slike-provera/p4a_s11_1.png"],
+["L4","FIFO (tracking-buffer) arhitektura obezbeđuje:","speed matching i buffer size matching; idealna za sekvencijalne performanse","keširanje celih fajlova; idealna za nasumični pristup","samo RAID keširanje","sopstveni CPU i operativni sistem"],
+["L4","Optimalna arhitektura kontrolera za običan (non-RAID) disk sistem je:","Tracking-buffer (FIFO)","Full-caching","Compact bez bafera","Software RAID"],
+["L4","What is this?","SCSI kontroler za ISA magistralu","MFM kontroler WD1006","ATA kontroler","SATA mini-PCI kontroler","slike-provera/p4a_s12_1.jpg"],
+["L4","What is this?","SCSI HBA – 32-bitna PCI kartica","MFM kontroler – ISA kartica","Fibre Channel HBA","SATA kontroler","slike-provera/p4a_s13_1.jpg"],
+["L4","Which architecture? (Disk Interface – LARGE CACHE – small FIFO – DMA)","Full-caching arhitektura – neoptimalna, koristi se samo kao RAID keširanje","FIFO arhitektura – idealna za sekvencijalni pristup","Compact arhitektura","Point-to-point SATA arhitektura","slike-provera/p4a_s14_1.png"],
+["L4","Full-caching arhitektura kontrolera ima smisla:","samo kod RAID kontrolera (RAID caching)","kod svakog pojedinačnog diska","samo kod PATA diskova","nikada"],
+["L4","What is this?","Full-caching kontroler (kontroler sa velikim kešom)","MFM kontroler","ATA kontroler na matičnoj ploči","SATA mini-PCI kontroler","slike-provera/p4a_s15_1.jpg"],
+["L4","What is this?","Full-caching + RAID kontroler","Compact kontroler","MFM kontroler","Fibre Channel switch",["slike-provera/p4a_s16_1.jpg","slike-provera/p4a_s16_3.jpg"]],
+["L4","What is this?","Full-caching + RAID kontroler","ESDI kontroler","PATA kabl","SAS expander","slike-provera/p4a_s17_1.jpg"],
+["L4","What is this?","Full-caching + RAID kontroler","SCSI kontroler za ISA magistralu","Removable tray","NAS appliance",["slike-provera/p4a_s19_1.jpg","slike-provera/p4a_s19_2.jpg"]],
+["L4","What is this? (150 MB/s, RAID 0/1, diskovi > 137 GB, eksterni SATA port)","SATA kontroler – „Back to serial“","PATA-133 kontroler","SCSI Ultra160 HBA","FC HBA","slike-provera/p4a_s20_1.jpg"],
+["L4","What is this?","Mini-PCI SATA kontroler","MFM kontroler","SCSI HBA","Logička ploča diska","slike-provera/p4a_s21_1.jpg"],
+["L4","FC controller (QLA 2200 Fibre Channel HBA) – čemu služi?","Povezivanje servera na Fibre Channel mrežu za skladištenje (SAN)","Povezivanje PATA diskova","Povezivanje računara na Ethernet LAN","RAID 0/1 za SATA diskove","slike-provera/p4a_s22_1.jpg"],
+["L4","Funkcije modernog HBA su:","speed matching, buffer size matching, command queuing, command reordering, hardverski RAID","samo serijsko-paralelna konverzija","samo kodovanje MFM/RLL","samo napajanje diskova"],
+["L4","Disk keš je obično napravljen od ____, a CPU keš od ____:","DRAM; SRAM","SRAM; DRAM","flash; DRAM","ROM; SRAM"],
+["L4","ST-506 sa MFM kodovanjem prenosi 5 Mbit/s. Prelaskom na 2,7 RLL brzina i kapacitet rastu za:","50% (7.5 Mbit/s)","100% (10 Mbit/s)","25% (6.25 Mbit/s)","200% (15 Mbit/s)"],
+["L4","Stari MFM i RLL diskovi imaju sektora po stazi:","MFM 17, RLL 25–26","MFM 63, RLL 128","MFM 26, RLL 17","MFM 512, RLL 1024"],
+["L4","ESDI diskovi uvek koriste 2,7 RLL na brzinama od:","10, 15 ili 20 Mbit/s","5 ili 7.5 Mbit/s","133 ili 150 MB/s","1, 2 ili 4 Gbit/s"],
+["L4","Kabl starih MFM/ESDI diskova se sastoji od:","kontrolnog kabla od 34 linije i kabla za podatke od 20 pinova","jednog 40-pinskog kabla","jednog 68-pinskog kabla","7-pinskog kabla za podatke i 15-pinskog za napajanje"],
+["L4","Brzina prenosa sa medijuma (media transfer) za diskove od 7200 rpm je otprilike:","20–40 MB/s","60–70 MB/s","100 MB/s","300 MB/s"],
+["L4","Maksimalne brzine interfejsa (bus transfer) iz predavanja su:","do 133 MB/s PATA, do 320 MB/s paralelni SCSI, 3 Gb/s SATA/SAS","do 66 MB/s PATA, do 160 MB/s SCSI, 1.5 Gb/s SATA","do 150 MB/s PATA, do 600 MB/s SCSI, 6 Gb/s SATA","svi do 100 MB/s"],
+["L4","Funkcije kontrolne ploče diska (disk control board) su:","upravljanje eksternim interfejsom, obrada zahteva, keš na ploči, command queuing","samo napajanje motora","samo kodovanje podataka","samo upravljanje fajl sistemom"],
+["L4","Keš diska (disk drive cache) – veličine iz predavanja su:","2–32 MB, podeljen na segmente","64–512 KB, jedan segment","1–4 GB","128 MB fiksno"],
+["L4","Data layout: LBA-to-CHS mapiranje kod modernih diskova je složeno zbog:","zonskog zapisa (BZR), prostora za firmver i upravljanja defektima","master/slave konfiguracije","veličine keša","tipa konektora"],
+["L5","Šta je ovo?","ATA konfiguracija – dva uređaja na jednom kanalu i EIDE kontroler sa 2 kanala","SCSI magistrala sa 16 uređaja","SATA point-to-point","SAS expander",["slike-provera/p5a_s01_1.png","slike-provera/p5a_s01_2.png"]],
+["L5","Recommended IDE Device Configurations – preporuka je:","brže diskove stavljati kao master na zasebne kanale, a spore uređaje (CD/DVD) odvojiti","sve uređaje staviti na isti kanal","CD-ROM uvek kao master sa diskom kao slave-om","koristiti samo slave uređaje"],
+["L5","PATA modovi za prenos podataka su:","PIO, DMA i UDMA","FM, MFM i RLL","SSP, STP i SMP","P2P, FC-AL i FC-SW"],
+["L5","PIO mod prenosa:","koristi procesor za prenos svakog podatka","prenosi direktno u memoriju bez procesora","prenosi na obe ivice takta","koristi 8b/10b kodovanje"],
+["L5","UDMA se razlikuje od DMA jer:","prenosi podatke na obe ivice takta (double data rate) i ima CRC","koristi procesor za prenos","radi samo sa 40-žilnim kablom","je serijski prenos"],
+["L5","Šta vidite na ovoj slici (History of parallel ATA)? Koja UDMA generacija ima brzinu 66–133 MB/s?","Ultra DMA 66, 100 i 133 (ATA/ATAPI-5, 6 i 7)","ATA-2 i ATA-3 (EIDE)","ATA i IDE","ATA/ATAPI-4 (33 MB/s)","slike-provera/p5a_s04_1.png"],
+["L5","Po tabeli istorije PATA, ATA-3 (1997) je uveo:","SMART","48-bit LBA","Ultra DMA mode 6","80-žilni kabl"],
+["L5","Po tabeli istorije PATA, Ultra DMA 100 (ATA/ATAPI-6) je uveo:","48-bit LBA","SMART","PIO modove 3–4","Command queuing"],
+["L5","Šta vidite na ovoj slici?","PATA kontroler na matičnoj ploči (dva IDE kanala)","SATA kontroler","SCSI kontroler","Mini-PCI SATA","slike-provera/p5a_s05_1.jpg"],
+["L5","Šta vidite na ovoj slici?","PATA kontroler kao PCI kartica","SCSI HBA","SAS kontroler","FC HBA","slike-provera/p5a_s06_1.jpg"],
+["L5","Šta vidite na ovoj slici?","PATA kablove – 40-žilni (standardni) i 80-žilni (Ultra DMA)","SCSI LVD kablove","SATA kablove","SAS kablove",["slike-provera/p5a_s07_1.jpg","slike-provera/p5a_s07_2.jpg"]],
+["L5","80-žilni Ultra DMA IDE/ATA kabl:","ima isti 40-pinski konektor; dodatne žice su uzemljenje, a širina kabla je ista kao kod 40-žilnog","ima 80-pinski konektor","je dvostruko širi od 40-žilnog","dozvoljava dužinu do 1 m"],
+["L5","Konektori 80-žilnog UDMA kabla su obojeni:","plavo, sivo i crno","crveno, belo i crno","svi crni","žuto, crveno i crno"],
+["L5","Maksimalna dužina PATA (40 i 80-žilnog) kabla je:","18 inča (≈46 cm)","1 m","6 m","10 m"],
+["L5","Šta vidite na ovoj slici (donja strana 2.5\" diska)?","Notebook IDE/ATA konektor – 2 reda po 22 pina + pinovi za jumpere","SATA konektor","SCA 80-pinski konektor","SAS 29-pinski konektor","slike-provera/p5a_s08_1.jpg"],
+["L5","Paralelni ATA je:","paralelni 16-bitni disk interfejs, niske cene, sa master/slave konfiguracijom","serijski interfejs sa point-to-point topologijom","paralelni 32-bitni interfejs za do 16 uređaja","interfejs sa 8b/10b kodovanjem"],
+["L5","ATAPI je:","proširenje ATA koje omogućava da i drugi uređaji (CD/DVD) dele ATA magistralu","serijska verzija ATA","paket za RAID","SCSI preko IP-a"],
+["L5","EIDE je unapređenje IDE standarda (Western Digital) čija je glavna novina:","DMA – prenos između diska i memorije bez učešća procesora","serijski prenos","SMART","48-bit LBA"],
+["L5","Šta vidite na ovoj slici (History of serial ATA)?","SATA generacije: 150 MB/s, 300 MB/s i 600 MB/s","PATA generacije: 33, 66, 133 MB/s","SCSI generacije: 160, 320 MB/s","SAS generacije: 300, 600, 1200 MB/s","slike-provera/p5b_s01_1.png"],
+["L5","Serial ATA – osnovne karakteristike (diskutovati):","povratak serijskoj arhitekturi, LVD signalizacija, point-to-point topologija","paralelna magistrala, TTL signali, master/slave","magistrala sa 16 uređaja i terminacijom","Fibre Channel petlja","slike-provera/p5b_s02_1.png"],
+["L5","Šta je ovo?","LVD signalizacija – diferencijalni par za predaju i diferencijalni par za prijem","Master/slave konfiguracija","8b/10b koder","Port multiplier","slike-provera/p5b_s03_1.png"],
+["L5","Šta je ovo?","SerDes – serializer/deserializer sa 8b/10b koderom i dekoderom","PATA kontroler","SATA port selector","SAS expander","slike-provera/p5b_s04_1.png"],
+["L5","Šta je ovo? (Encoding)","8b/10b kodovanje – 8-bitni bajt se pretvara u 10-bitni karakter","MFM kodovanje","RLL kodovanje","PRML","slike-provera/p5b_s05_1.png"],
+["L5","Razlozi za 8b/10b kodovanje su:","oporavak takta (clock recovery), DC balans, specijalni karakteri, detekcija grešaka","kompresija podataka","šifrovanje podataka","smanjenje broja žica"],
+["L5","8b/10b kodovanje je izumeo:","IBM 1983. godine","Seagate 1980.","Intel 2002.","Western Digital 1990."],
+["L5","Šta je ovo?","SATA konektori – 7-pinski za podatke i 15-pinski za napajanje","PATA 40-pinski konektor","SCA 80-pinski konektor","Molex 4-pinski konektor","slike-provera/p5b_s06_1.png"],
+["L5","SATA konektor za napajanje ima i napon +3.3V koji je namenjen:","budućim sistemima male potrošnje, posebno mobilnim","napajanju spindle motora","napajanju glava","punjenju kondenzatora pri hot-plug-u"],
+["L5","SATA kabl za podatke sadrži:","par za predaju, par za prijem i 3 žice uzemljenja (7 pinova)","40 žica","80 žica","68 žica"],
+["L5","Šta je ovo?","SATA kontroler i disk (sa tačkama usaglašenosti – compliance points)","PATA master/slave","SCSI lanac","SAS expander","slike-provera/p5b_s07_1.png"],
+["L5","Šta je ovo?","Uprošćeno kabliranje – Parallel ATA vs Serial ATA kablovi u kućištu","Dve SAS konfiguracije","NAS i SAN","FC-AL i FC-SW","slike-provera/p5b_s08_1.png"],
+["L5","Serial ATA vs parallel ATA – prednosti SATA su:","serijska LVD veza, veća brzina, command queuing, point-to-point umesto master/slave, jednostavnije/duže kabliranje, hot-plug","paralelni prenos, TTL signali, master/slave","manja brzina ali niža cena","podrška za 16 uređaja na jednom kablu"],
+["L5","SATA i master/slave konfiguracija:","SATA nema master/slave – svaki disk je na svom kanalu (point-to-point)","SATA podržava do 2 uređaja po kablu (master/slave)","SATA podržava do 16 uređaja na magistrali","SATA zahteva Cable Select"],
+["L5","Šta je ovo?","SATA kontroler sa 2 uređaja – svaki port je point-to-point veza sa jednim uređajem","PATA kanal sa master i slave","SATA port selector","FC petlja","slike-provera/p5b_s10_1.png"],
+["L5","Šta je ovo?","SATA II port multiplier – do 15 uređaja na jedan host port","SATA II port selector – uređaj vezan na 2 hosta","SAS expander – 128 phy-ja","PATA kontroler","slike-provera/p5b_s11_1.png"],
+["L5","Šta je ovo?","SATA expander – povezivanje većeg broja uređaja","PATA master/slave","SCSI terminator","FC switch","slike-provera/p5b_s12_1.png"],
+["L5","Šta je ovo?","SATA II port selector – jedan uređaj može da komunicira sa dva hosta","SATA II port multiplier – do 15 uređaja","SAS wide port","FC hub","slike-provera/p5b_s13_1.png"],
+["L5","SATA II port multiplier na jedan host priključuje do:","15 uređaja","2 uređaja","16 uređaja","128 uređaja"],
+["L5","Šta je ovo?","SATA kontroleri","PATA kontroleri","SCSI kontroleri","MFM kontroleri","slike-provera/p5b_s14_1.jpg"],
+["L5","Diskutovati – tipičan predstavnik SATA diskova (DiamondMax SATA 1.0): interfejs i throughput su:","SATA 1, 1.5 Gb/s","PATA-133, 133 MB/s","SAS 2.0, 6 Gb/s","Ultra160, 160 MB/s",["slike-provera/p5b_s15_1.png","slike-provera/p5b_s15_2.png"]],
+["L6","What is this?","Ultra2 SCSI – do 16 perifernih uređaja na jednoj magistrali","ATA konfiguracija sa dva uređaja","SATA point-to-point","FC petlja","slike-provera/p6a_s01_1.png"],
+["L6","Paralelni SCSI je:","paralelni 16-bitni interfejs, magistrala do 16 uređaja, disconnect/reconnect","paralelni 16-bitni interfejs sa master/slave","serijski interfejs sa 8b/10b","paralelni 8-bitni interfejs do 2 uređaja"],
+["L6","What is this? (History of parallel SCSI)","Istorija paralelnog SCSI: SASI, SCSI-1, SCSI-2, Fast-Wide, Ultra, Ultra2, Ultra3, Ultra320","Istorija PATA","Istorija SATA","Istorija Fibre Channel-a","slike-provera/p6a_s02_1.png"],
+["L6","Prema tabeli istorije SCSI, LVD signalizacija je uvedena sa:","Ultra2 (SPI-2, 80 MB/s)","SCSI-1","Ultra (Fast-20)","Ultra320"],
+["L6","Prema tabeli istorije SCSI, Ultra320 (SPI-4, 2001) donosi:","Paced, Packetized, QAS","LVD","Asynchronous, narrow","DT, CRC"],
+["L6","Šta je ovo? (tabela: Fast, Fast-20, Fast-40, Fast-80(DT), Fast-160(DT))","SCSI bus speed – takt, single/double clocking i throughput za narrow/wide","Istorija SATA","PATA UDMA modovi","SAS brzine linka","slike-provera/p6a_s03_1.png"],
+["L6","Faze SCSI magistrale (SCSI BUS) su:","arbitration, selection, message, command, data, status","command, seek, rotate, media, interface, status","login, logout, data","PIO, DMA, UDMA"],
+["L6","Command queuing and reordering (SCSI-2) omogućava da uređaj primi:","do 64 ili čak 256 istovremenih komandi i izvrši ih van redosleda","samo jednu komandu u jednom trenutku","do 2 komande (master i slave)","do 15 komandi"],
+["L6","Negotiation and Domain Validation – domain validation:","posle dogovora o brzini proverava upisom/čitanjem da li prenos radi pouzdano; inače spušta brzinu","dodeljuje SCSI ID uređajima","proverava terminaciju magistrale","određuje prioritet uređaja"],
+["L6","Quick Arbitration and Selection (QAS):","smanjuje broj arbitraža – uređaj brže preuzima magistralu kada je prethodni završio","pakuje komande, podatke i status u jedan paket","proverava pouzdanost brzine","omogućava hot-plug"],
+["L6","Packetization (SPI-3) je:","grupisanje komande, podataka i statusa u pakete (information units) da se smanji overhead","deljenje podataka na sektore","kodovanje 8b/10b","preuređivanje komandi"],
+["L6","Šta je ovo?","SCSI kontroler (HBA)","PATA kontroler","SATA kontroler","MFM kontroler","slike-provera/p6a_s05_1.jpg"],
+["L6","Šta je ovo?","SCSI host adapter (više konektora za interne i eksterne lance)","SAS expander","FC switch","PATA kontroler","slike-provera/p6a_s06_1.jpg"],
+["L6","Šta je ovo?","SCSI kablovi – razni interni ravni kablovi i LVD kabl sa upredenim paricama","PATA 40 i 80-žilni kablovi","SATA kablovi","SAS kablovi",["slike-provera/p6a_s07_1.jpg","slike-provera/p6a_s07_2.jpg"]],
+["L6","Interni LVD SCSI kabl na slici ima:","68 žica i 5 konektora, sa „labavim“ upredenim paricama između konektora i terminatorom","40 žica i 3 konektora","80 žica i 2 konektora","7 žica i 2 konektora","slike-provera/p6a_s07_2.jpg"],
+["L6","Šta je ovo?","SCA (Single Connector Attachment) – 80-pinski konektor za backplane","SATA 15-pinski konektor","PATA 40-pinski konektor","SAS 29-pinski konektor","slike-provera/p6a_s08_1.jpg"],
+["L6","Diskutovati – tipičan SCSI disk (Quantum Atlas 10K II): rotaciona brzina i interfejs su:","10 000 rpm, Ultra160","7200 rpm, Ultra320","15 000 rpm, SAS 2.0","5400 rpm, Ultra2","slike-provera/p6a_s09_2.png"],
+["L6","SAS perspektive (SCSI Trade Association roadmap) – SAS generacije su:","SAS 300, SAS 600, SAS 1200","SAS 150, SAS 300, SAS 600","SAS 133, SAS 160, SAS 320","SAS 1, 2, 4 Gbps","slike-provera/p6b_s01_1.png"],
+["L6","Šta je ovo? Koje su brzine? (Physical links and phys)","Phy sadrži jedan primopredajnik; fizički link spaja dva phy-ja (dva diferencijalna para); link 300 MB/s u jednom smeru","SATA port multiplier; 150 MB/s","SCSI magistrala; 320 MB/s deljeno","FC petlja; 100 MB/s","slike-provera/p6b_s02_1.png"],
+["L6","Šta je ovo?","SAS uređaji i portovi – uređaji imaju portove, portovi sadrže phy-jeve (narrow i wide port)","SATA kontroler i 2 uređaja","FC topologije","SCSI faze magistrale","slike-provera/p6b_s03_1.png"],
+["L6","Šta je ovo? (End devices)","SAS end uređaji – HBA ima 8 phy-jeva, disk ima 2 phy-ja (nikad wide port)","SAS expanderi – do 128 phy-ja","SATA port multiplier","FC node","slike-provera/p6b_s04_1.png"],
+["L6","Disk kao SAS end device ima:","2 phy-ja sa posebnom SAS adresom za svaki – nikada wide port","8 phy-jeva sa jednom adresom","1 phy","128 phy-jeva"],
+["L6","Šta je ovo?","SAS expander uređaj – sadrži expander portove, svaki expander ima SAS adresu","SAS HBA","SATA port selector","FC switch","slike-provera/p6b_s05_1.png"],
+["L6","Šta je ovo?","Direct attach i expander attach – sa expanderom se povezuje više diskova nego što HBA ima portova","NAS i SAN arhitektura","Master/slave i master/master","FC-AL i FC-SW","slike-provera/p6b_s06_1.png"],
+["L6","Na SAS direktno priključenje (direct attach) broj diskova je ograničen:","brojem portova (phy-jeva) na HBA","na 2 diska","na 16 diskova","na 127 diskova"],
+["L6","Šta je ovo? (SAS Domain: 128 × 128)","SAS domen – do 128 phy-ja po edge expanderu i 128 po fanout expanderu (≈16K adresa)","FC-AL sa 127 uređaja","SCSI magistrala sa 16 uređaja","SATA port multiplier sa 15 uređaja","slike-provera/p6b_s07_1.png"],
+["L6","Šta je ovo?","SAS slojevi – SSP, STP i SMP transportni slojevi, port, link, phy i fizički sloj","FC slojevi FC-0 do FC-4","OSI model","SCSI faze","slike-provera/p6b_s08_1.png"],
+["L6","SAS protokoli SSP, STP i SMP služe za:","SSP – SAS diskovi, STP – SATA diskovi (tunelovanje), SMP – upravljanje expanderima","SSP – SATA, STP – SAS, SMP – FC","SSP – napajanje, STP – podatke, SMP – status","sva tri za SATA diskove"],
+["L6","Šta je ovo? (tabela poređenja)","Poređenje SATA, SAS i FC (performanse, povezivanje, dostupnost)","Poređenje PATA i SATA","Poređenje SCSI i ATA","Poređenje NAS i SAN","slike-provera/p6b_s09_1.png"],
+["L6","Po tabeli SATA/SAS/FC, SATA je ____, a SAS i FC su ____:","half-duplex; full-duplex","full-duplex; half-duplex","full-duplex; full-duplex","simplex; half-duplex"],
+["L6","Šta je ovo?","SAS kontroler","PATA kontroler","MFM kontroler","SATA mini-PCI kontroler","slike-provera/p6b_s10_1.png"],
+["L6","Šta je ovo? (plavi kablovi)","SAS kablovi (SAS konektor 29 pinova)","SATA kablovi","PATA kablovi","SCSI LVD kablovi","slike-provera/p6b_s11_1.png"],
+["L6","SAS konektor ima:","29 pinova (primarni i sekundarni port + napajanje)","7 pinova","40 pinova","80 pinova"],
+["L6","SAS preuzima ____ slojeve od SATA, a ____ slojeve od Fibre Channel-a:","niže; više","više; niže","sve; nijedan","nijedan; sve"],
+["L6","Glavne komponente SAS – SAS uređaj može biti:","inicijator, target ili expander","master ili slave","host ili hub","samo disk"],
+["L6","Svaki SAS link (phy) prenosi (SAS-1):","300 MB/s u jednom smeru","150 MB/s ukupno","320 MB/s deljeno","1.5 Gb/s half-duplex"],
+["L6","Phy 3 Gb/s; koliko phy-jeva treba za 24 Gb/s full duplex (1 phy = 6 Gb/s full duplex)?","4","8","2","16"],
+["L6","Diskutovati – tipičan predstavnik SAS diskova (Savvio 15K.2): brzina i interfejs su:","15 000 rpm, SAS 2.0 (6 Gb/s)","10 000 rpm, Ultra160","7200 rpm, SATA 1","15 000 rpm, Ultra320",["slike-provera/p6b_s12_1.png","slike-provera/p6b_s12_2.png"]],
+["L6","Diskutovati – SCSI v ATA (Distinct markets): enterprise diskovi imaju:","10K/15K rpm, seek 3.2–7.4 ms, MTBF 1.2 M h, interfejsi Ultra160/320 SCSI i FC","5400/7200 rpm, seek 8.9–9.5 ms, ATA/100","3600–5400 rpm, seek 12–14 ms","7200 rpm, ATA/133","slike-provera/p6c_s01_1.png"],
+["L6","SCSI benefits (prednosti SCSI u odnosu na ATA) su:","bolji seek (< 3 ms vs ~10 ms), manja latencija (10K/15K rpm), pouzdanost, brzina interfejsa, raznovrsnost uređaja","niža cena i veći kapacitet","manji command overhead","manje plattera"],
+["L6","ATA benefits (prednosti ATA u odnosu na SCSI) su:","cena, manji command overhead, manje plattera (head switch), veći prečnik i kapacitet","bolji seek i veća brzina obrtanja","veći broj uređaja po magistrali","veća pouzdanost"],
+["L6","Diskutovati – po tabeli „Summary of IDE/ATA and SCSI Comparisons“ cena SCSI je:","umerena do visoka (ATA niska)","niska (ATA visoka)","ista kao ATA","besplatna","slike-provera/p6c_s04_1.png"],
+["L6","Diskutovati – prečnik plattera (Diameter): 7200 rpm 95 mm, 10 000 rpm 84 mm, 15 000 rpm 65 mm. Zašto brži diskovi imaju manje plattere?","manji platter omogućava veću brzinu obrtanja i kraći seek","zbog manje potrošnje materijala","zbog veće gustine zapisa","zbog manjeg kućišta","slike-provera/p6c_s05_1.png"],
+["L7","Disk sistemi iz predavanja su:","DAS (ATA, SCSI, RAID), NAS i SAN (FC, iSCSI)","PIO, DMA, UDMA","FM, MFM, RLL","Compact, FIFO, Full-caching"],
+["L7","Which architecture?","NAS arhitektura – NAS uređaji i klijenti na LAN/WAN mreži","SAN arhitektura","DAS","FC-AL","slike-provera/p7a_s02_1.png"],
+["L7","NAS je:","fajl-orijentisana (file-based) arhitektura; klijenti pristupaju preko LAN-a protokolima NFS ili CIFS","blok-orijentisana arhitektura preko Fibre Channel-a","disk direktno vezan na server (DAS)","SCSI preko IP-a"],
+["L7","NAS Appliance – diskutovati:","Namenski NAS uređaj (disk + fajl sistem) priključen na LAN, kojem radne stanice pristupaju kao deljenim fajlovima","FC switch","SAS expander","RAID kontroler u serveru","slike-provera/p7a_s03_1.png"],
+["L7","Which Architecture?","SAN arhitektura – serveri pristupaju RAID-u, tape library-ju i drugim skladištima preko posebne mreže (SAN)","NAS arhitektura","DAS","Point-to-point SATA","slike-provera/p7a_s04_1.png"],
+["L7","SAN varijante iz predavanja su:","FC based SAN, iSCSI, FCIP, iFCP","NFS, CIFS","PATA, SATA","SSP, STP, SMP"],
+["L7","FC SAN – karakteristike iz predavanja:","brzine 1–2–4–10–12 Gbps, full duplex, do 16 miliona uređaja, kablovi do 10–100 km","do 150 MB/s, half duplex, do 15 uređaja","do 320 MB/s, 16 uređaja, 12 m","samo bakar, do 1 m"],
+["L7","Šta je ovo?","Tipičan FC SAN – FC switch, router, disk array i tape library","NAS appliance","iSCSI primer","FC-AL","slike-provera/p7a_s06_1.png"],
+["L7","Šta je ovo?","FC SAN za klaster arhitekturu (high-availability clustering)","NAS arhitektura","FC point-to-point","SAS domen","slike-provera/p7a_s07_1.png"],
+["L7","Šta je ovo?","Fibre Channel adapter kabl (LC-SC)","SATA kabl","SAS kabl","SCSI LVD kabl","slike-provera/p7a_s08_1.png"],
+["L7","Šta je ovo?","Host Bus Adapter (FC HBA)","NAS appliance","FC switch","SAS expander","slike-provera/p7a_s09_1.png"],
+["L7","Tri glavne Fibre Channel topologije su:","Point-to-Point (FC-P2P), Arbitrated Loop (FC-AL) i Switched Fabric (FC-SW)","Master/slave, master/master, point-to-point","Bus, star, mesh","DAS, NAS, SAN"],
+["L7","Šta je ovo?","FC Point-to-Point – samo dva uređaja","FC-AL","FC-SW","SAS expander","slike-provera/p7a_s10_1.png"],
+["L7","Šta je ovo? (Point-to-point, 1 Gb i 2 Gb Fibre Channel)","FC point-to-point – full duplex: 1 Gb FC = 100 MB/s u svakom smeru (200 MB/s), 2 Gb = 400 MB/s","FC-AL sa hubom","SAN sa switch-em","iSCSI","slike-provera/p7a_s11_1.png"],
+["L7","Šta je ovo?","FC-AL (Arbitrated Loop) – uređaji u petlji (prstenu)","FC point-to-point","FC-SW (switched fabric)","SATA port multiplier","slike-provera/p7a_s12_1.png"],
+["L7","Šta je ovo?","Arbitrated loop sa hubom","Switched fabric","NAS","SCSI magistrala","slike-provera/p7a_s13_1.png"],
+["L7","FC-AL (Arbitrated Loop) podržava do:","126 čvorova (NL_Port) u petlji, saobraćaj u jednom smeru","16 miliona uređaja","2 uređaja","15 uređaja"],
+["L7","Kod FC-AL, dodavanje ili uklanjanje uređaja iz petlje:","prekida svu aktivnost na petlji","nema uticaja","udvostručava brzinu","zahteva novi WWN"],
+["L7","Šta je ovo?","FC-SW (Switched Fabric) – svi uređaji vezani na FC switch-eve","FC-AL","FC point-to-point","NAS","slike-provera/p7a_s14_1.png"],
+["L7","Šta je ovo?","Primer switched fabric konfiguracije (serveri, switch-evi, hub, diskovi, trake)","NAS deployment","SAS domen","iSCSI","slike-provera/p7a_s15_1.png"],
+["L7","Diskutovati – FC slojeviti model (slika): sloj FC-1 je zadužen za:","8b/10b kodovanje i dekodovanje (Encode and Decode)","fizički medij (kablovi, optika)","framing i kontrolu toka","mapiranje viših protokola (FCP)","slike-provera/p7a_s16_1.png"],
+["L7","FC-2 sloj Fibre Channel-a je:","mrežni sloj – framing i flow control (jezgro FC)","fizički sloj","8b/10b kodovanje","mapiranje SCSI-ja (FCP)"],
+["L7","FC-3 (common services) podržava funkcije:","Hunt group, striping i multicast","framing i flow control","8b/10b kodovanje","login i logout"],
+["L7","FC-4 sloj:","mapira protokole višeg nivoa (npr. FCP – SCSI preko FC, IP, FICON)","definiše kablove i konektore","radi 8b/10b kodovanje","definiše topologije"],
+["L7","Šta je ovo?","Poređenje FC i SAS slojeva – SAS preuzima niže slojeve od SATA, a više od FC/FCP","OSI model","SCSI faze magistrale","iSCSI enkapsulacija","slike-provera/p7a_s17_1.png"],
+["L7","Šta je ovo? (Physical/phy layers FC vs SAS)","FC: bakar i optika do 100 km; SAS: samo bakar (1 m interno, 10 m eksterno); oba koriste 8b10b","FC i SAS: samo optika","SATA vs PATA kablovi","FC topologije","slike-provera/p7a_s18_1.png"],
+["L7","Šta je ovo? (Topologies FC vs SAS)","FC fabric (FSPF, 2^24 = 16M uređaja, petlje) vs SAS (stablo expandera, bez petlji, 128×128 = 16K adresa)","NAS vs SAN","PATA vs SATA","DAS vs NAS","slike-provera/p7a_s19_1.png"],
+["L7","Šta je ovo? (Addressing)","Adresiranje: SAS adresa (64-bit NAA=5, od proizvođača) i FC node/port name","IP adresiranje","CHS adresiranje","LBA adresiranje","slike-provera/p7a_s20_1.png"],
+["L7","Šta je ovo?","WWN – 64-bitna World Wide Name adresa (ID kompanije + vendor-specific deo)","24-bitna port adresa","IP adresa","SCSI ID","slike-provera/p7a_s21_1.png"],
+["L7","Šta je ovo? 24-bitna port adresa se sastoji od:","Domain (bitovi 23–16), Area (15–08) i Port/AL_PA (07–00)","Company ID, vendor ID i serijski broj","Cilindar, glava, sektor","Network, host i port","slike-provera/p7a_s22_1.png"],
+["L7","U switched fabric okruženju 24-bitnu port adresu dodeljuje:","switch (preko Name Server-a), kada se uređaj prijavi","proizvođač uređaja u fabrici","IEEE komitet","administrator ručno"],
+["L7","Šta je ovo? (Frames)","Okviri: oba koriste 24-bajtno zaglavlje; SAS max 1 KB podataka, FC max 2 KB","Logovanje u FC","Klase servisa","Topologije","slike-provera/p7a_s23_1.png"],
+["L7","Šta je ovo? (Login/logout)","SAS nema logovanje; FC ima 3 nivoa: FLOGI, PLOGI/LOGO i PRLI/PRLO","SAS i FC imaju isti login","iSCSI login","NAS autentifikaciju","slike-provera/p7a_s24_1.png"],
+["L7","Šta je ovo? (Classes of service)","Klase servisa – SAS ima samo jednu (slična FC class 1); većina FC implementacija koristi class 3","SAS ima 6 klasa servisa","FC koristi samo class 1","RAID nivoi","slike-provera/p7a_s25_1.png"],
+["L7","FC class 3 servis je:","frame-routed, bez potvrde (unconfirmed delivery)","virtuelno kolo sa punim protokom","potvrđena isporuka (ACK)","multicast"],
+["L7","iSCSI Example – diskutovati: iSCSI je:","SCSI preko IP-a – blok-orijentisan SAN preko postojećeg (Gb) Ethernet-a","fajl-orijentisan NAS protokol","Fibre Channel tunelovan kroz IP","serijski SCSI (SAS)","slike-provera/p7a_s26_1.png"],
+["L7","Kod iSCSI, klijent koji pristupa skladištu se zove ____, a uređaj sa skladištem ____:","initiator; target","target; initiator","master; slave","host; expander"],
+["L7","Tri načina povezivanja servera na iSCSI su:","standardni NIC + iSCSI drajver, TOE NIC + iSCSI drajver, iSCSI HBA","PATA, SATA, SAS","FC-P2P, FC-AL, FC-SW","NFS, CIFS, HTTP"],
+["L7","TOE: šta je to?","TCP Offload Engine – prebacuje obradu TCP/IP steka u hardver i rasterećuje CPU","Target Of Exchange – SCSI target","Tape Over Ethernet","vrsta FC topologije"],
+["L7","FCIP je:","tunelovanje Fibre Channel-a kroz IP mrežu (povezivanje udaljenih FC SAN-ova)","SCSI preko IP-a","zamena FC-a IP mrežom na nivou uređaja","NAS protokol"],
+["L7","iFCP se razlikuje od FCIP jer:","je gateway-to-gateway, rutirano rešenje (FCP-routed), a FCIP je tunel","je samo tunel bez rutiranja","radi samo na bakru","ne koristi TCP/IP"],
+["L7","Glavne prednosti iSCSI su:","niska cena (postojeći LAN), udaljenost nije ograničenje, bezbednost preko IPSec","najveća brzina i najmanja latencija","nema potrebe za mrežom","radi samo sa SAS diskovima"],
+["L5","PATA – primary master + primary slave (primer sa slajda, DiamondMax Plus 8)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i primary slave (isti ATA kanal).\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","28.965 ms","14.712 ms","28.781 ms","37.425 ms"],
+["L5","PATA – primary master + secondary master (primer sa slajda)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i secondary master (dva ATA kanala).\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.712 ms","28.965 ms","14.565 ms","18.942 ms"],
+["L5","SATA-1 – dva diska (primer sa slajda, DiamondMax SATA)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 150 MB/s (SATA-1).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.695 ms","28.944 ms","14.565 ms","18.925 ms"],
+["L5","PATA – primary master + primary slave (varijanta)\nDisk: average seek 8.5 ms, 7200 rpm, media speed 50 MB/s, interfejs 100 MB/s (PATA-100).\nDva takva diska su vezana kao primary master i primary slave.\nDisk #1 čita 20 sektora, disk #2 čita 60 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","26.372 ms","13.479 ms","25.981 ms","34.832 ms"],
+["L5","PATA – primary master + secondary master (varijanta)\nDisk: average seek 8.5 ms, 7200 rpm, media speed 50 MB/s, interfejs 100 MB/s (PATA-100).\nDva takva diska su vezana kao primary master i secondary master.\nDisk #1 čita 20 sektora, disk #2 čita 60 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","13.479 ms","26.372 ms","13.186 ms","17.709 ms"],
+["L5","PATA – master/slave na istom kanalu (varijanta)\nDisk: average seek 12 ms, 5400 rpm, media speed 30 MB/s, interfejs 66 MB/s (PATA-66).\nDva takva diska su na istom ATA kanalu (master i slave).\nDisk #1 čita 8 sektora, disk #2 čita 24 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","35.858 ms","18.118 ms","35.621 ms","46.978 ms"],
+["L5","PATA – primary master + primary slave (varijanta)\nDisk: average seek 9 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i primary slave.\nDisk #1 čita 16 sektora, disk #2 čita 32 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","26.934 ms","13.590 ms","26.758 ms","35.394 ms"],
+["L5","SATA-2 – dva diska (varijanta)\nDisk: average seek 9 ms, 7200 rpm, media speed 60 MB/s, interfejs 300 MB/s (SATA-2).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 16 sektora, disk #2 čita 64 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","13.725 ms","26.981 ms","13.621 ms","17.955 ms"],
+["L5","SATA-3 – dva diska (varijanta)\nDisk: average seek 8 ms, 7200 rpm, media speed 100 MB/s, interfejs 600 MB/s (SATA-3).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 40 sektora, disk #2 čita 100 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","12.670 ms","24.998 ms","12.588 ms","16.900 ms"],
+["L5","SATA-1 – dva diska (varijanta)\nDisk: average seek 11 ms, 5400 rpm, media speed 35 MB/s, interfejs 150 MB/s (SATA-1).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 10 sektora, disk #2 čita 50 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","17.410 ms","34.132 ms","17.248 ms","22.970 ms"],
+["L6","SCSI – dva diska na SCSI magistrali (primer sa slajda, Quantum Atlas 10K II)\nDisk: average seek 4.7 ms, 10000 rpm, media speed 54 MB/s, interfejs 160 MB/s (Ultra160 SCSI).\nDva takva diska su na istoj SCSI magistrali.\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.184 ms","16.005 ms","8.062 ms","11.184 ms"],
+["L6","SCSI – dva diska (varijanta)\nDisk: average seek 3.8 ms, 15000 rpm, media speed 75 MB/s, interfejs 320 MB/s (Ultra320 SCSI).\nDva takva diska su na istoj SCSI magistrali.\nDisk #1 čita 20 sektora, disk #2 čita 80 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.443 ms","12.404 ms","6.321 ms","8.443 ms"],
+["L6","SCSI – dva diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 60 MB/s, interfejs 160 MB/s (Ultra160 SCSI).\nDva takva diska su na istoj SCSI magistrali.\nDisk #1 čita 12 sektora, disk #2 čita 48 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.737 ms","17.071 ms","8.591 ms","11.737 ms"],
+["L6","SAS – dva diska (primer sa slajda, Savvio 15K.2)\nDisk: average seek 3.3 ms, 15000 rpm, media speed 160 MB/s, interfejs 600 MB/s (SAS 2.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","5.455 ms","10.793 ms","5.422 ms","7.455 ms"],
+["L6","SAS – dva diska (varijanta)\nDisk: average seek 4.1 ms, 10000 rpm, media speed 90 MB/s, interfejs 300 MB/s (SAS 1.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 24 sektora, disk #2 čita 64 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","7.551 ms","14.821 ms","7.447 ms","10.551 ms"],
+["L6","SAS – dva diska (varijanta)\nDisk: average seek 3.5 ms, 15000 rpm, media speed 200 MB/s, interfejs 1200 MB/s (SAS 3.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 50 sektora, disk #2 čita 200 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.070 ms","11.712 ms","5.988 ms","8.070 ms"],
+["L3","Transferi sa diska (primer sa slajda, Quantum Atlas V)\nDisk: average seek 6.33 ms, 7200 rpm, media speed 24 MB/s, interfejs 160 MB/s.\nZahtev: pročitati 40 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","11.366 ms","11.244 ms","7.266 ms","15.596 ms"],
+["L3","Transferi sa diska (primer sa slajda, Quantum Atlas V)\nDisk: average seek 6.33 ms, 7200 rpm, media speed 24 MB/s, interfejs 160 MB/s.\nZahtev: pročitati 40 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","11.244 ms","11.366 ms","7.144 ms","15.474 ms"],
+["L3","Transferi sa diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 45 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 64 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.992 ms","8.894 ms","5.992 ms","11.992 ms"],
+["L3","Transferi sa diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 45 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 64 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.894 ms","8.992 ms","5.894 ms","11.894 ms"],
+["L3","Transferi sa diska (varijanta)\nDisk: average seek 8.9 ms, 5400 rpm, media speed 30 MB/s, interfejs 100 MB/s.\nZahtev: pročitati 20 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.873 ms","14.776 ms","9.323 ms","20.433 ms"],
+["L3","Transferi sa diska (varijanta)\nDisk: average seek 3.8 ms, 15000 rpm, media speed 75 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 128 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.633 ms","6.829 ms","4.633 ms","8.633 ms"],
+["L3","Kod disk pristupa SA preklapanjem, koje faze se preklapaju i šta se računa?","media transfer i bus (interface) transfer – računa se samo Tmedia: Taccess = Tseek + Trotate + Tmedia","seek i rotacija – računa se samo Tseek","komanda i status – računa se samo Tinterface","ništa se ne preklapa – sabiraju se sve faze"],
+["L3","Kod disk pristupa BEZ preklapanja, Taccess je:","Tseek + Trotate + Tmedia + Tinterface","Tseek + Trotate + Tmedia","Max(Tmedia, Tinterface)","Tseek + Tinterface"],
+["L3","Od 7 komponenti disk transfera (komanda, seek, rotaciono kašnjenje, head switch, media, bus, status), glavni deo vremena čine:","seek, rotaciono kašnjenje, head switch i media transfer","komanda i status","samo bus transfer","komanda, bus i status"],
+["L3","Tseek u zadacima se računa kao:","1 × average seek time","full stroke seek","track-to-track seek","½ × average seek time"],
+["L3","Gustina disk medijuma (primer sa slajda, Quantum Atlas V)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 24.5 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","418","209","836","558"],
+["L3","Gustina disk medijuma (kao na kolokvijumu)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 20 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","342","171","683","456"],
+["L3","Gustina disk medijuma (varijanta)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 42 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","717","359","1434","956"],
+["L3","Gustina disk medijuma (varijanta)\nDisk ima 10000 rpm (jedan obrtaj = 6 ms) i sustained data rate (media access) 54 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","664","332","1328","922"],
+["L3","Gustina disk medijuma (varijanta)\nDisk ima 5400 rpm (jedan obrtaj = 11.11 ms) i sustained data rate (media access) 30 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","683","342","1366","512"],
+["L3","Gustina disk medijuma (varijanta)\nDisk ima 15000 rpm (jedan obrtaj = 4 ms) i sustained data rate (media access) 160 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","1311","656","2622","2730"],
+["L3","Disk Quantum Atlas V ima maximum disk buffer throughput 160 MB/s (interfejs). Kojoj klasi (interfejsu) diskova pripada?","paralelni SCSI – Ultra160","PATA-133","SATA-1","SAS 2.0","slike-provera/p3z_s03_1.png"],
+["L3","Formula za broj sektora po stazi je:","Qtrack = Vmedia × Trevolution, pa podeliti sa 0.5 KB","Qtrack = Vmedia / Trevolution","Qtrack = Vinterface × Trotate_avg","Qtrack = Vmedia × Tseek"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 3600 rpm?","8.33 ms","16.67 ms","4.17 ms","4.1 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 5400 rpm?","5.55 ms","11.11 ms","2.78 ms","4.1 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 7200 rpm?","4.1 ms","8.33 ms","2.08 ms","5.55 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 10000 rpm?","3 ms","6 ms","1.5 ms","4.1 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 15000 rpm?","2 ms","4 ms","1 ms","4.1 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 4200 rpm?","7.14 ms","14.29 ms","3.57 ms","4.1 ms"],
+["L3","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 12000 rpm?","2.5 ms","5 ms","1.25 ms","4.1 ms"],
+["L3","Srednje rotaciono kašnjenje se računa kao:","Trotate_avg = ½ obrtaja = 30 / rpm (u sekundama)","Trotate_avg = 60 / rpm","Trotate_avg = 1 / rpm","Trotate_avg = rpm / 60"],
+["L5","PATA ima osnovni takt od 25 MHz. Koji je to PATA (brzina = f × 2 × 16 / 8)?","PATA 100 (100 MB/s)","PATA 133 (133 MB/s)","PATA 66 (66 MB/s)","PATA 50 (50 MB/s)"],
+["L5","Odrediti osnovni UDMA takt za PATA 133 (f = 8 × V / (2 × 16)).","33 MHz","66 MHz","16.5 MHz","133 MHz"],
+["L5","Odrediti osnovni UDMA takt za PATA 66.","16.5 MHz","33 MHz","66 MHz","8.25 MHz"],
+["L5","PATA ima osnovni takt od 8.33 MHz. Koliki je maksimalni transfer rate (f × 2 × 16 / 8)?","33 MB/s (UDMA 33)","16.6 MB/s","66 MB/s","133 MB/s"],
+["L5","U formuli za UDMA brzinu V = f × 2 × 16 / 8, šta predstavlja „× 2“?","prenos na obe ivice takta (double data rate)","dva kanala (primary i secondary)","dva uređaja (master i slave)","2 bajta po reči"],
+["L5","U formuli za UDMA brzinu V = f × 2 × 16 / 8, šta predstavlja „× 16“?","ATA je 16-bitni interfejs – 16 bita po ivici","16 uređaja na magistrali","16 sektora po prenosu","16 MHz osnovni takt"],
+["L5","SATA-1 ima osnovni takt od 1.5 GHz. Maksimalni transfer rate je (f × 1 × 0.8 / 8):","150 MB/s","187.5 MB/s","300 MB/s","1500 MB/s"],
+["L5","SATA-2 ima osnovni takt od 3 GHz. Maksimalni transfer rate je:","300 MB/s","375 MB/s","150 MB/s","600 MB/s"],
+["L5","SATA-3 ima osnovni takt od 6 GHz. Maksimalni transfer rate je:","600 MB/s","750 MB/s","300 MB/s","1200 MB/s"],
+["L5","SATA interfejs ima brzinu 300 MB/s. Koliki je osnovni (embedded) takt?","3 GHz","2.4 GHz","1.5 GHz","6 GHz"],
+["L5","U formuli za SATA brzinu (f × 1 × 80% / 8), faktor 80% potiče od:","8b/10b kodovanja (od 10 prenetih bita 8 su podaci)","gubitaka na kablu","prenosa na obe ivice takta","half-duplex rada"],
+["L6","SAS-2 ima osnovni takt od 6 GHz. Maksimalni transfer rate je (f × 1 × 0.8 / 8):","600 MB/s","750 MB/s","300 MB/s","1200 MB/s"],
+["L6","SAS-1 ima osnovni takt od 3 GHz. Maksimalni transfer rate je:","300 MB/s","375 MB/s","600 MB/s","150 MB/s"],
+["L6","SAS-3 ima osnovni takt od 12 GHz. Maksimalni transfer rate je:","1200 MB/s","1500 MB/s","600 MB/s","2400 MB/s"],
+["L6","Odrediti osnovni takt za SCSI Ultra 320 (V = f × 2 × 16 / 8).","80 MHz","160 MHz","40 MHz","320 MHz"],
+["L6","Odrediti osnovni takt za SCSI Ultra 160 (V = f × 2 × 16 / 8).","40 MHz","80 MHz","20 MHz","160 MHz"],
+["L5","Dva PATA diska u konfiguraciji primary master + primary slave: ukupno vreme oba pristupa je:","Ttotal = Taccess1 + Taccess2 (ATA kanal je single-task)","Ttotal = Max(Taccess1, Taccess2)","Ttotal = Min(Taccess1, Taccess2)","Ttotal = (Taccess1 + Taccess2) / 2"],
+["L5","Dva PATA diska u konfiguraciji primary master + secondary master: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – dva kanala rade nezavisno","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = 2 × Taccess1"],
+["L5","Dva SATA diska: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – svaki disk radi nezavisno","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = Taccess1 + Taccess2 + Tinterface"],
+["L6","Dva SCSI diska na istoj SCSI magistrali: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – SCSI magistrala je multi-task","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","zavisi od SCSI ID-a"],
+["L6","Dva SAS diska: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2)","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = (Taccess1 + Taccess2) / 2"],
+["L5","Zašto se kod PATA master/slave konfiguracije vremena sabiraju?","ATA kanal je single-task – dozvoljava samo jednu disk operaciju u jednom trenutku","jer slave čeka da master završi rotaciju","jer je PATA serijski interfejs","jer master i slave dele isti platter"]
+];
+
+const LESSONS = { L2:"L2 – unutrašnje komponente i geometrija", L3:"L3 – performanse, pouzdanost i zadaci", L4:"L4 – disk kontroleri", L5:"L5 – PATA / SATA", L6:"L6 – SCSI / SAS", L7:"L7 – sistemi za skladištenje" };
+const LETTERS = ["A","B","C","D"];
+
+const shuffle = a => { a = a.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const $ = id => document.getElementById(id);
+
+let active = new Set(Object.keys(LESSONS));
+let test = [], idx = 0, score = 0, answered = false, log = [];
+const store = (()=>{ try { const k="__t"; localStorage.setItem(k,"1"); localStorage.removeItem(k); return localStorage; } catch(e){ const m={}; return { getItem:k=>k in m?m[k]:null, setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; } })();
+let allRight = +store.getItem("sspp_right")||0, allTotal = +store.getItem("sspp_total")||0;
+
+function buildFilters(){
+  const f = $("filters");
+  for (const [k,v] of Object.entries(LESSONS)){
+    const n = Q.filter(q=>q[0]===k).length;
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" checked value="${k}">${v} (${n})`;
+    lab.querySelector("input").onchange = e => {
+      e.target.checked ? active.add(k) : active.delete(k);
+      if (!active.size){ e.target.checked = true; active.add(k); return; }
+      if (idx > 0 && idx < test.length && !confirm("Promena lekcija počinje kviz iz početka. Nastaviti?")){
+        e.target.checked = !e.target.checked; e.target.checked ? active.add(k) : active.delete(k); return;
+      }
+      newTest();
+    };
+    f.appendChild(lab);
+  }
+}
+
+// svih pitanja iz izabranih lekcija, nasumičnim redom
+function draw(){ return shuffle(Q.map((q,i)=>i).filter(i=>active.has(Q[i][0]))); }
+
+const SAVE_KEY = "sspp_progress";
+function save(){ store.setItem(SAVE_KEY, JSON.stringify({test, idx: answered ? idx+1 : idx, score, log, active:[...active]})); }
+function clearSave(){ store.removeItem(SAVE_KEY); }
+
+function newTest(list){ test = list || draw(); idx = 0; score = 0; log = []; clearSave(); showQ(); }
+
+function resume(){
+  try {
+    const s = JSON.parse(store.getItem(SAVE_KEY));
+    if (!s || !Array.isArray(s.test) || s.idx >= s.test.length || s.test.some(i=>!Q[i])) return false;
+    test = s.test; idx = s.idx; score = s.score; log = s.log || [];
+    if (s.active){ active = new Set(s.active); document.querySelectorAll("#filters input").forEach(i=>i.checked = active.has(i.value)); }
+    showQ(); return true;
+  } catch(e){ return false; }
+}
+
+function showQ(){
+  answered = false;
+  const q = Q[test[idx]];
+  const opts = shuffle([{t:q[2],ok:true},{t:q[3]},{t:q[4]},{t:q[5]}]);
+  $("qnum").textContent = `Pitanje ${idx+1} / ${test.length}`;
+  $("live").textContent = liveText();
+  $("prog").style.width = (idx/test.length*100)+"%";
+  const c = $("card");
+  c.innerHTML = `<span class="tag">${LESSONS[q[0]]}</span><div class="q"></div><div id="opts"></div><div class="fb" id="fb"></div>
+    <div class="actions"><button class="btn" id="next" disabled>${idx+1<test.length?"Sledeće →":"Rezultat"}</button></div>`;
+  c.querySelector(".q").textContent = q[1];
+  const pics = [].concat(q[6] || []);
+  if (pics.length){
+    const box = document.createElement("div");
+    box.className = "imgs" + (pics.length > 1 ? " two" : "");
+    pics.forEach(p=>{
+      const im = document.createElement("img"); im.src = p; im.alt = "slika uz pitanje";
+      im.onclick = () => { const z=$("zoom"); z.querySelector("img").src = p; z.style.display = "flex"; };
+      box.appendChild(im);
+    });
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = "klikni na sliku za uvećanje";
+    box.appendChild(cap);
+    c.querySelector(".q").after(box);
+  }
+  opts.forEach((o,i)=>{
+    const b = document.createElement("button");
+    b.className = "opt"; b.dataset.ok = o.ok ? "1" : "";
+    b.innerHTML = `<span class="l">${LETTERS[i]}</span>`; b.append(o.t);
+    b.onclick = () => pick(b);
+    $("opts").appendChild(b);
+  });
+  $("next").onclick = next;
+  if (c.getBoundingClientRect().top < 0) c.scrollIntoView({block:"start"});
+  renderTotal();
+}
+
+function pick(b){
+  if (answered) return; answered = true;
+  const ok = !!b.dataset.ok;
+  document.querySelectorAll(".opt").forEach(o=>{
+    o.disabled = true;
+    if (o.dataset.ok) o.classList.add("correct");
+  });
+  if (!ok) b.classList.add("wrong");
+  const fb = $("fb");
+  fb.textContent = ok ? "✓ Tačno!" : "✗ Netačno – tačan odgovor je označen zeleno.";
+  fb.className = "fb " + (ok ? "ok" : "bad");
+  if (ok) score++;
+  allTotal++; if (ok) allRight++;
+  store.setItem("sspp_right", allRight); store.setItem("sspp_total", allTotal);
+  const q = Q[test[idx]];
+  log.push({q:q[1], a:q[2], ok, i:test[idx]});
+  $("live").textContent = liveText();
+  $("next").disabled = false; $("next").focus();
+  save();
+  renderTotal();
+}
+
+function liveText(){ const wrong = log.length - score; return `Tačno: ${score} · Netačno: ${wrong}`; }
+
+function next(){
+  if (!answered) return;
+  idx++;
+  if (idx < test.length) showQ(); else showResult();
+}
+
+function showResult(){
+  $("prog").style.width = "100%";
+  $("qnum").textContent = "Kraj kviza"; $("live").textContent = "";
+  clearSave();
+  const pct = Math.round(score/test.length*100);
+  const wrong = log.filter(l=>!l.ok);
+  const c = $("card");
+  c.innerHTML = `<div style="text-align:center"><div>Rezultat</div><div class="score">${score} / ${test.length}</div><div>${pct}% · netačnih: ${wrong.length}</div></div>
+    <div class="review"></div>
+    <div class="actions" style="margin-top:14px">
+      ${wrong.length ? `<button class="btn sec" id="retry">Ponovi samo netačna (${wrong.length})</button>` : ""}
+      <button class="btn" id="again">Ponovo sva pitanja →</button></div>`;
+  const r = c.querySelector(".review");
+  const add = (txt, cls) => { const d=document.createElement("div"); d.className=cls; d.textContent=txt; r.appendChild(d); };
+  if (wrong.length) add("Netačno odgovorena pitanja (tačan odgovor posle strelice):", "");
+  wrong.forEach(l=>add("✗ "+l.q.replace(/\n/g," ")+" → "+l.a, "r-bad"));
+  if (!wrong.length) add("Sve tačno! 🎉", "r-ok");
+  $("again").onclick = () => newTest(); $("again").focus();
+  if (wrong.length) $("retry").onclick = () => newTest(shuffle(wrong.map(l=>l.i)));
+}
+
+function renderTotal(){
+  $("total").textContent = allTotal ? `Ukupno do sada: ${allRight} / ${allTotal} tačnih (${Math.round(allRight/allTotal*100)}%) · ${Q.length} pitanja u bazi` : `${Q.length} pitanja u bazi`;
+}
+
+document.addEventListener("keydown", e=>{
+  if ($("zoom").style.display === "flex"){ if (e.key==="Escape"||e.key==="Enter"){ e.preventDefault(); $("zoom").style.display="none"; } return; }
+  if (["1","2","3","4"].includes(e.key) && !answered){ const o=document.querySelectorAll(".opt")[+e.key-1]; if(o) pick(o); }
+  else if (e.key==="Enter"){ e.preventDefault(); const b=$("next")||$("again"); if(b && !b.disabled) b.click(); }
+});
+
+buildFilters(); if (!resume()) newTest();
+</script>
+</body>
+</html>
