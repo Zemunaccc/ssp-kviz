@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSP – Kviz: samo zadaci</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --text:#1d2330; --muted:#6b7280; --border:#d6d9df;
+          --ok:#1f9d55; --okbg:#dcf5e5; --bad:#d63b3b; --badbg:#fde2e2; --accent:#2f5bea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin-bottom:18px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+  .filters label { background:var(--card); border:1px solid var(--border); border-radius:999px; padding:6px 12px; font-size:14px; cursor:pointer; user-select:none; }
+  .filters input { margin-right:6px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--muted); margin-bottom:8px; }
+  .progress { height:6px; background:#e3e6eb; border-radius:3px; overflow:hidden; margin-bottom:16px; }
+  .progress div { height:100%; background:var(--accent); transition:width .25s; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px; }
+  .tag { display:inline-block; font-size:12px; color:var(--accent); background:#e8eefe; border-radius:6px; padding:2px 8px; margin-bottom:10px; }
+  .q { font-size:18px; font-weight:600; line-height:1.4; margin-bottom:18px; white-space:pre-line; }
+  .opt { display:block; width:100%; text-align:left; font-size:16px; padding:13px 14px; margin-bottom:10px; border:2px solid var(--border); border-radius:10px; background:#fff; cursor:pointer; color:var(--text); }
+  .opt:hover:not(:disabled) { border-color:var(--accent); }
+  .opt:disabled { cursor:default; }
+  .opt .l { font-weight:700; margin-right:8px; color:var(--muted); }
+  .opt.correct { background:var(--okbg); border-color:var(--ok); color:#0d5a2f; }
+  .opt.wrong { background:var(--badbg); border-color:var(--bad); color:#7d1a1a; }
+  .opt.correct .l, .opt.wrong .l { color:inherit; }
+  .fb { min-height:24px; font-weight:600; margin:4px 0 12px; }
+  .fb.ok { color:var(--ok); } .fb.bad { color:var(--bad); }
+  .btn { font-size:16px; padding:11px 20px; border-radius:10px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  .btn:disabled { opacity:.4; cursor:default; }
+  .btn.sec { background:#e3e6eb; color:var(--text); }
+  .actions { display:flex; gap:10px; justify-content:flex-end; }
+  .score { font-size:42px; font-weight:700; margin:6px 0; }
+  .review { margin-top:16px; text-align:left; }
+  .review div { padding:8px 10px; border-radius:8px; margin-bottom:6px; font-size:14px; }
+  .review .r-ok { background:var(--okbg); } .review .r-bad { background:var(--badbg); }
+  .total { font-size:13px; color:var(--muted); margin-top:18px; text-align:center; }
+  .imgs { display:flex; gap:10px; justify-content:center; margin:-6px 0 18px; flex-wrap:wrap; }
+  .imgs img { max-width:100%; max-height:340px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:zoom-in; object-fit:contain; }
+  .imgs.two img { max-width:calc(50% - 5px); }
+  .imgs .cap { width:100%; text-align:center; font-size:12px; color:var(--muted); margin-top:-4px; }
+  #zoom { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:10; cursor:zoom-out; }
+  #zoom img { max-width:95vw; max-height:95vh; background:#fff; border-radius:6px; }
+  kbd { background:#eee; border:1px solid #ccc; border-radius:4px; padding:0 5px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SSP – kviz: samo zadaci</h1>
+  <div class="sub">Sva pitanja nasumičnim redom, do kraja · napredak se čuva i posle zatvaranja stranice · klik na odgovor odmah pokazuje tačan (zeleno) i tvoj netačan (crveno) · tastatura: <kbd>1</kbd>–<kbd>4</kbd> za odgovor, <kbd>Enter</kbd> za dalje</div>
+
+  <div class="sub" style="margin-top:-10px">Samo računski zadaci i formule iz rešenih primera i sa kolokvijuma. Računski zadaci: sektor = 0.5 KB, 1 MB = 1024 KB. · <a href="../">← prvi kviz</a> · <a href="../provera/">← kviz provera i zadaci</a></div>
+  <div class="filters" id="filters"></div>
+
+  <div class="bar"><span id="qnum"></span><span id="live"></span></div>
+  <div class="progress"><div id="prog" style="width:0%"></div></div>
+
+  <div class="card" id="card"></div>
+  <div class="total" id="total"></div>
+</div>
+<div id="zoom" onclick="this.style.display='none'"><img alt=""></div>
+
+<script>
+// [lekcija, pitanje, tačan odgovor, netačan1, netačan2, netačan3, slika (opciono: putanja ili niz putanja)]
+const Q = [
+["Z5","External (interface) transfer rate je:","brzina prenosa između diska (bafera) i sistema preko interfejsa","brzina čitanja sa medijuma","broj obrtaja u minuti","broj sektora po stazi"],
+["Z1","PATA – primary master + primary slave (primer sa slajda, DiamondMax Plus 8)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i primary slave (isti ATA kanal).\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","28.965 ms","14.712 ms","28.781 ms","37.425 ms"],
+["Z1","PATA – primary master + secondary master (primer sa slajda)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i secondary master (dva ATA kanala).\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.712 ms","28.965 ms","14.565 ms","18.942 ms"],
+["Z1","SATA-1 – dva diska (primer sa slajda, DiamondMax SATA)\nDisk: average seek 10 ms, 7200 rpm, media speed 42 MB/s, interfejs 150 MB/s (SATA-1).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.695 ms","28.944 ms","14.565 ms","18.925 ms"],
+["Z1","PATA – primary master + primary slave (varijanta)\nDisk: average seek 8.5 ms, 7200 rpm, media speed 50 MB/s, interfejs 100 MB/s (PATA-100).\nDva takva diska su vezana kao primary master i primary slave.\nDisk #1 čita 20 sektora, disk #2 čita 60 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","26.372 ms","13.479 ms","25.981 ms","34.832 ms"],
+["Z1","PATA – primary master + secondary master (varijanta)\nDisk: average seek 8.5 ms, 7200 rpm, media speed 50 MB/s, interfejs 100 MB/s (PATA-100).\nDva takva diska su vezana kao primary master i secondary master.\nDisk #1 čita 20 sektora, disk #2 čita 60 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","13.479 ms","26.372 ms","13.186 ms","17.709 ms"],
+["Z1","PATA – master/slave na istom kanalu (varijanta)\nDisk: average seek 12 ms, 5400 rpm, media speed 30 MB/s, interfejs 66 MB/s (PATA-66).\nDva takva diska su na istom ATA kanalu (master i slave).\nDisk #1 čita 8 sektora, disk #2 čita 24 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","35.858 ms","18.118 ms","35.621 ms","46.978 ms"],
+["Z1","PATA – primary master + primary slave (varijanta)\nDisk: average seek 9 ms, 7200 rpm, media speed 42 MB/s, interfejs 133 MB/s (PATA-133).\nDva takva diska su vezana kao primary master i primary slave.\nDisk #1 čita 16 sektora, disk #2 čita 32 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","26.934 ms","13.590 ms","26.758 ms","35.394 ms"],
+["Z1","SATA-2 – dva diska (varijanta)\nDisk: average seek 9 ms, 7200 rpm, media speed 60 MB/s, interfejs 300 MB/s (SATA-2).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 16 sektora, disk #2 čita 64 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","13.725 ms","26.981 ms","13.621 ms","17.955 ms"],
+["Z1","SATA-3 – dva diska (varijanta)\nDisk: average seek 8 ms, 7200 rpm, media speed 100 MB/s, interfejs 600 MB/s (SATA-3).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 40 sektora, disk #2 čita 100 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","12.670 ms","24.998 ms","12.588 ms","16.900 ms"],
+["Z1","SATA-1 – dva diska (varijanta)\nDisk: average seek 11 ms, 5400 rpm, media speed 35 MB/s, interfejs 150 MB/s (SATA-1).\nDva takva SATA diska, svaki na svom portu.\nDisk #1 čita 10 sektora, disk #2 čita 50 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","17.410 ms","34.132 ms","17.248 ms","22.970 ms"],
+["Z1","SCSI – dva diska (varijanta)\nDisk: average seek 3.8 ms, 15000 rpm, media speed 75 MB/s, interfejs 320 MB/s (Ultra320 SCSI).\nDva takva diska su na istoj SCSI magistrali.\nDisk #1 čita 20 sektora, disk #2 čita 80 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.443 ms","12.404 ms","6.321 ms","8.443 ms"],
+["Z1","SCSI – dva diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 60 MB/s, interfejs 160 MB/s (Ultra160 SCSI).\nDva takva diska su na istoj SCSI magistrali.\nDisk #1 čita 12 sektora, disk #2 čita 48 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.737 ms","17.071 ms","8.591 ms","11.737 ms"],
+["Z1","SAS – dva diska (primer sa slajda, Savvio 15K.2)\nDisk: average seek 3.3 ms, 15000 rpm, media speed 160 MB/s, interfejs 600 MB/s (SAS 2.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 10 sektora, disk #2 čita 40 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","5.455 ms","10.793 ms","5.422 ms","7.455 ms"],
+["Z1","SAS – dva diska (varijanta)\nDisk: average seek 4.1 ms, 10000 rpm, media speed 90 MB/s, interfejs 300 MB/s (SAS 1.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 24 sektora, disk #2 čita 64 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","7.551 ms","14.821 ms","7.447 ms","10.551 ms"],
+["Z1","SAS – dva diska (varijanta)\nDisk: average seek 3.5 ms, 15000 rpm, media speed 200 MB/s, interfejs 1200 MB/s (SAS 3.0).\nDva takva SAS diska u računaru.\nDisk #1 čita 50 sektora, disk #2 čita 200 sektora (bez preklapanja media i interface faze).\nUkupno vreme trajanja oba disk pristupa je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.070 ms","11.712 ms","5.988 ms","8.070 ms"],
+["Z2","Transferi sa diska (primer sa slajda, Quantum Atlas V)\nDisk: average seek 6.33 ms, 7200 rpm, media speed 24 MB/s, interfejs 160 MB/s.\nZahtev: pročitati 40 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","11.366 ms","11.244 ms","7.266 ms","15.596 ms"],
+["Z2","Transferi sa diska (primer sa slajda, Quantum Atlas V)\nDisk: average seek 6.33 ms, 7200 rpm, media speed 24 MB/s, interfejs 160 MB/s.\nZahtev: pročitati 40 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","11.244 ms","11.366 ms","7.144 ms","15.474 ms"],
+["Z2","Transferi sa diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 45 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 64 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.992 ms","8.894 ms","5.992 ms","11.992 ms"],
+["Z2","Transferi sa diska (varijanta)\nDisk: average seek 5.2 ms, 10000 rpm, media speed 45 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 64 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","8.894 ms","8.992 ms","5.894 ms","11.894 ms"],
+["Z2","Transferi sa diska (varijanta)\nDisk: average seek 8.9 ms, 5400 rpm, media speed 30 MB/s, interfejs 100 MB/s.\nZahtev: pročitati 20 sektora. Ukupno vreme disk pristupa BEZ preklapanja media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","14.873 ms","14.776 ms","9.323 ms","20.433 ms"],
+["Z2","Transferi sa diska (varijanta)\nDisk: average seek 3.8 ms, 15000 rpm, media speed 75 MB/s, interfejs 320 MB/s.\nZahtev: pročitati 128 sektora. Ukupno vreme disk pristupa SA preklapanjem media i interface faze je? (sektor = 0.5 KB, 1 MB = 1024 KB, Trotate_avg = 30/rpm)","6.633 ms","6.829 ms","4.633 ms","8.633 ms"],
+["Z6","Kod disk pristupa SA preklapanjem, koje faze se preklapaju i šta se računa?","media transfer i bus (interface) transfer – računa se samo Tmedia: Taccess = Tseek + Trotate + Tmedia","seek i rotacija – računa se samo Tseek","komanda i status – računa se samo Tinterface","ništa se ne preklapa – sabiraju se sve faze"],
+["Z6","Kod disk pristupa BEZ preklapanja, Taccess je:","Tseek + Trotate + Tmedia + Tinterface","Tseek + Trotate + Tmedia","Max(Tmedia, Tinterface)","Tseek + Tinterface"],
+["Z6","Od 7 komponenti disk transfera (komanda, seek, rotaciono kašnjenje, head switch, media, bus, status), glavni deo vremena čine:","seek, rotaciono kašnjenje, head switch i media transfer","komanda i status","samo bus transfer","komanda, bus i status"],
+["Z6","Tseek u zadacima se računa kao:","1 × average seek time","full stroke seek","track-to-track seek","½ × average seek time"],
+["Z3","Gustina disk medijuma (primer sa slajda, Quantum Atlas V)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 24.5 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","418","209","836","558"],
+["Z3","Gustina disk medijuma (kao na kolokvijumu)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 20 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","342","171","683","456"],
+["Z3","Gustina disk medijuma (varijanta)\nDisk ima 7200 rpm (jedan obrtaj = 8.33 ms) i sustained data rate (media access) 42 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","717","359","1434","956"],
+["Z3","Gustina disk medijuma (varijanta)\nDisk ima 10000 rpm (jedan obrtaj = 6 ms) i sustained data rate (media access) 54 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","664","332","1328","922"],
+["Z3","Gustina disk medijuma (varijanta)\nDisk ima 5400 rpm (jedan obrtaj = 11.11 ms) i sustained data rate (media access) 30 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","683","342","1366","512"],
+["Z3","Gustina disk medijuma (varijanta)\nDisk ima 15000 rpm (jedan obrtaj = 4 ms) i sustained data rate (media access) 160 MB/s.\nProsečan broj sektora po stazi je? (Qtrack = Vmedia × Trevolution, sektor = 0.5 KB, 1 MB = 1024 KB, zaokružiti naviše)","1311","656","2622","2730"],
+["Z3","Disk Quantum Atlas V ima maximum disk buffer throughput 160 MB/s (interfejs). Kojoj klasi (interfejsu) diskova pripada?","paralelni SCSI – Ultra160","PATA-133","SATA-1","SAS 2.0","../provera/slike-provera/p3z_s03_1.png"],
+["Z3","Formula za broj sektora po stazi je:","Qtrack = Vmedia × Trevolution, pa podeliti sa 0.5 KB","Qtrack = Vmedia / Trevolution","Qtrack = Vinterface × Trotate_avg","Qtrack = Vmedia × Tseek"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 3600 rpm?","8.33 ms","16.67 ms","4.17 ms","4.1 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 5400 rpm?","5.55 ms","11.11 ms","2.78 ms","4.1 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 7200 rpm?","4.1 ms","8.33 ms","2.08 ms","5.55 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 10000 rpm?","3 ms","6 ms","1.5 ms","4.1 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 15000 rpm?","2 ms","4 ms","1 ms","4.1 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 4200 rpm?","7.14 ms","14.29 ms","3.57 ms","4.1 ms"],
+["Z4","Rotaciono kašnjenje: koliko je srednje vreme rotacionog kašnjenja (Trotate_avg) za disk od 12000 rpm?","2.5 ms","5 ms","1.25 ms","4.1 ms"],
+["Z4","Srednje rotaciono kašnjenje se računa kao:","Trotate_avg = ½ obrtaja = 30 / rpm (u sekundama)","Trotate_avg = 60 / rpm","Trotate_avg = 1 / rpm","Trotate_avg = rpm / 60"],
+["Z5","PATA ima osnovni takt od 25 MHz. Koji je to PATA (brzina = f × 2 × 16 / 8)?","PATA 100 (100 MB/s)","PATA 133 (133 MB/s)","PATA 66 (66 MB/s)","PATA 50 (50 MB/s)"],
+["Z5","Odrediti osnovni UDMA takt za PATA 133 (f = 8 × V / (2 × 16)).","33 MHz","66 MHz","16.5 MHz","133 MHz"],
+["Z5","Odrediti osnovni UDMA takt za PATA 66.","16.5 MHz","33 MHz","66 MHz","8.25 MHz"],
+["Z5","PATA ima osnovni takt od 8.33 MHz. Koliki je maksimalni transfer rate (f × 2 × 16 / 8)?","33 MB/s (UDMA 33)","16.6 MB/s","66 MB/s","133 MB/s"],
+["Z5","U formuli za UDMA brzinu V = f × 2 × 16 / 8, šta predstavlja „× 2“?","prenos na obe ivice takta (double data rate)","dva kanala (primary i secondary)","dva uređaja (master i slave)","2 bajta po reči"],
+["Z5","U formuli za UDMA brzinu V = f × 2 × 16 / 8, šta predstavlja „× 16“?","ATA je 16-bitni interfejs – 16 bita po ivici","16 uređaja na magistrali","16 sektora po prenosu","16 MHz osnovni takt"],
+["Z5","SATA-1 ima osnovni takt od 1.5 GHz. Maksimalni transfer rate je (f × 1 × 0.8 / 8):","150 MB/s","187.5 MB/s","300 MB/s","1500 MB/s"],
+["Z5","SATA-2 ima osnovni takt od 3 GHz. Maksimalni transfer rate je:","300 MB/s","375 MB/s","150 MB/s","600 MB/s"],
+["Z5","SATA-3 ima osnovni takt od 6 GHz. Maksimalni transfer rate je:","600 MB/s","750 MB/s","300 MB/s","1200 MB/s"],
+["Z5","SATA interfejs ima brzinu 300 MB/s. Koliki je osnovni (embedded) takt?","3 GHz","2.4 GHz","1.5 GHz","6 GHz"],
+["Z5","U formuli za SATA brzinu (f × 1 × 80% / 8), faktor 80% potiče od:","8b/10b kodovanja (od 10 prenetih bita 8 su podaci)","gubitaka na kablu","prenosa na obe ivice takta","half-duplex rada"],
+["Z5","SAS-2 ima osnovni takt od 6 GHz. Maksimalni transfer rate je (f × 1 × 0.8 / 8):","600 MB/s","750 MB/s","300 MB/s","1200 MB/s"],
+["Z5","SAS-1 ima osnovni takt od 3 GHz. Maksimalni transfer rate je:","300 MB/s","375 MB/s","600 MB/s","150 MB/s"],
+["Z5","SAS-3 ima osnovni takt od 12 GHz. Maksimalni transfer rate je:","1200 MB/s","1500 MB/s","600 MB/s","2400 MB/s"],
+["Z5","Odrediti osnovni takt za SCSI Ultra 320 (V = f × 2 × 16 / 8).","80 MHz","160 MHz","40 MHz","320 MHz"],
+["Z5","Odrediti osnovni takt za SCSI Ultra 160 (V = f × 2 × 16 / 8).","40 MHz","80 MHz","20 MHz","160 MHz"],
+["Z6","Dva PATA diska u konfiguraciji primary master + primary slave: ukupno vreme oba pristupa je:","Ttotal = Taccess1 + Taccess2 (ATA kanal je single-task)","Ttotal = Max(Taccess1, Taccess2)","Ttotal = Min(Taccess1, Taccess2)","Ttotal = (Taccess1 + Taccess2) / 2"],
+["Z6","Dva PATA diska u konfiguraciji primary master + secondary master: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – dva kanala rade nezavisno","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = 2 × Taccess1"],
+["Z6","Dva SATA diska: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – svaki disk radi nezavisno","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = Taccess1 + Taccess2 + Tinterface"],
+["Z6","Dva SCSI diska na istoj SCSI magistrali: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2) – SCSI magistrala je multi-task","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","zavisi od SCSI ID-a"],
+["Z6","Dva SAS diska: ukupno vreme oba pristupa je:","Ttotal = Max(Taccess1, Taccess2)","Ttotal = Taccess1 + Taccess2","Ttotal = Min(Taccess1, Taccess2)","Ttotal = (Taccess1 + Taccess2) / 2"],
+["Z6","Zašto se kod PATA master/slave konfiguracije vremena sabiraju?","ATA kanal je single-task – dozvoljava samo jednu disk operaciju u jednom trenutku","jer slave čeka da master završi rotaciju","jer je PATA serijski interfejs","jer master i slave dele isti platter"],
+["Z1","(sa kolokvijuma) Date su karakteristike jednog PATA diska: average seek 10 ms, 7200 rpm, media speed 30 MB/s, interfejs Parallel ATA-133 (133 MB/s), disk buffer 4 MB.\nImate 2 takva diska u konfiguraciji Primary master – Primary slave.\nDisk #1: pročitati 20 sektora; disk #2: pročitati 30 sektora.\nKoliko je ukupno vreme trajanja pristupa bez preklapanja media i interface faze?","29.197 ms","10.792 ms","38.583 ms","14.698 ms"],
+["Z3","(sa kolokvijuma) Gustina disk medijuma: average seek 6.3 ms, full stroke 15 ms, track-to-track 0.8 ms, 7200 rpm, data rate (media access) 20 MB/s (max one revolution time 8.33 ms), buffer throughput 133 MB/s.\nKoliki je prosečan broj sektora po stazi (zaokruživanje na veću vrednost)?","342","171","408","684"],
+["Z5","(sa kolokvijuma) SATA-1 ima osnovni takt od 1.5 GHz. Koliki je maksimalni transfer rate?","150 MB/s","166 MB/s","133 MB/s","187.5 MB/s"],
+["Z1","(sa kolokvijuma) SCSI diskovi – Quantum Atlas 10K II: capacity 73 GB, average seek 4.7 ms, 10000 rpm, media speed 54 MB/s, interfejs Ultra160, buffer throughput 160 MB/s, buffer 8 MB. Imate 2 takva diska u sistemu.\nDisk #1 (cilindar 15, head 0, sektor 13): pročitati 10 sektora; disk #2 (cilindar 940, head 2, sektor 1): pročitati 40 sektora.\nKoliko je ukupno vreme trajanja oba disk pristupa bez preklapanja media i interface faze?","8.195 ms","4.200 ms","16.443 ms","7.824 ms"]
+];
+
+const LESSONS = { Z1:"Dva diska (PATA/SATA/SCSI/SAS)", Z2:"Vreme pristupa jednog diska", Z3:"Sektori po stazi", Z4:"Rotaciono kašnjenje", Z5:"Taktovi i brzine interfejsa", Z6:"Formule (zbir ili max, preklapanje)" };
+const LETTERS = ["A","B","C","D"];
+
+const shuffle = a => { a = a.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const $ = id => document.getElementById(id);
+
+let active = new Set(Object.keys(LESSONS));
+let test = [], idx = 0, score = 0, answered = false, log = [];
+const store = (()=>{ try { const k="__t"; localStorage.setItem(k,"1"); localStorage.removeItem(k); return localStorage; } catch(e){ const m={}; return { getItem:k=>k in m?m[k]:null, setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; } })();
+let allRight = +store.getItem("sspz_right")||0, allTotal = +store.getItem("sspz_total")||0;
+
+function buildFilters(){
+  const f = $("filters");
+  for (const [k,v] of Object.entries(LESSONS)){
+    const n = Q.filter(q=>q[0]===k).length;
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" checked value="${k}">${v} (${n})`;
+    lab.querySelector("input").onchange = e => {
+      e.target.checked ? active.add(k) : active.delete(k);
+      if (!active.size){ e.target.checked = true; active.add(k); return; }
+      if (idx > 0 && idx < test.length && !confirm("Promena lekcija počinje kviz iz početka. Nastaviti?")){
+        e.target.checked = !e.target.checked; e.target.checked ? active.add(k) : active.delete(k); return;
+      }
+      newTest();
+    };
+    f.appendChild(lab);
+  }
+}
+
+// svih pitanja iz izabranih lekcija, nasumičnim redom
+function draw(){ return shuffle(Q.map((q,i)=>i).filter(i=>active.has(Q[i][0]))); }
+
+const SAVE_KEY = "sspz_progress";
+function save(){ store.setItem(SAVE_KEY, JSON.stringify({test, idx: answered ? idx+1 : idx, score, log, active:[...active]})); }
+function clearSave(){ store.removeItem(SAVE_KEY); }
+
+function newTest(list){ test = list || draw(); idx = 0; score = 0; log = []; clearSave(); showQ(); }
+
+function resume(){
+  try {
+    const s = JSON.parse(store.getItem(SAVE_KEY));
+    if (!s || !Array.isArray(s.test) || s.idx >= s.test.length || s.test.some(i=>!Q[i])) return false;
+    test = s.test; idx = s.idx; score = s.score; log = s.log || [];
+    if (s.active){ active = new Set(s.active); document.querySelectorAll("#filters input").forEach(i=>i.checked = active.has(i.value)); }
+    showQ(); return true;
+  } catch(e){ return false; }
+}
+
+function showQ(){
+  answered = false;
+  const q = Q[test[idx]];
+  const opts = shuffle([{t:q[2],ok:true},{t:q[3]},{t:q[4]},{t:q[5]}]);
+  $("qnum").textContent = `Pitanje ${idx+1} / ${test.length}`;
+  $("live").textContent = liveText();
+  $("prog").style.width = (idx/test.length*100)+"%";
+  const c = $("card");
+  c.innerHTML = `<span class="tag">${LESSONS[q[0]]}</span><div class="q"></div><div id="opts"></div><div class="fb" id="fb"></div>
+    <div class="actions"><button class="btn" id="next" disabled>${idx+1<test.length?"Sledeće →":"Rezultat"}</button></div>`;
+  c.querySelector(".q").textContent = q[1];
+  const pics = [].concat(q[6] || []);
+  if (pics.length){
+    const box = document.createElement("div");
+    box.className = "imgs" + (pics.length > 1 ? " two" : "");
+    pics.forEach(p=>{
+      const im = document.createElement("img"); im.src = p; im.alt = "slika uz pitanje";
+      im.onclick = () => { const z=$("zoom"); z.querySelector("img").src = p; z.style.display = "flex"; };
+      box.appendChild(im);
+    });
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = "klikni na sliku za uvećanje";
+    box.appendChild(cap);
+    c.querySelector(".q").after(box);
+  }
+  opts.forEach((o,i)=>{
+    const b = document.createElement("button");
+    b.className = "opt"; b.dataset.ok = o.ok ? "1" : "";
+    b.innerHTML = `<span class="l">${LETTERS[i]}</span>`; b.append(o.t);
+    b.onclick = () => pick(b);
+    $("opts").appendChild(b);
+  });
+  $("next").onclick = next;
+  if (c.getBoundingClientRect().top < 0) c.scrollIntoView({block:"start"});
+  renderTotal();
+}
+
+function pick(b){
+  if (answered) return; answered = true;
+  const ok = !!b.dataset.ok;
+  document.querySelectorAll(".opt").forEach(o=>{
+    o.disabled = true;
+    if (o.dataset.ok) o.classList.add("correct");
+  });
+  if (!ok) b.classList.add("wrong");
+  const fb = $("fb");
+  fb.textContent = ok ? "✓ Tačno!" : "✗ Netačno – tačan odgovor je označen zeleno.";
+  fb.className = "fb " + (ok ? "ok" : "bad");
+  if (ok) score++;
+  allTotal++; if (ok) allRight++;
+  store.setItem("sspz_right", allRight); store.setItem("sspz_total", allTotal);
+  const q = Q[test[idx]];
+  log.push({q:q[1], a:q[2], ok, i:test[idx]});
+  $("live").textContent = liveText();
+  $("next").disabled = false; $("next").focus();
+  save();
+  renderTotal();
+}
+
+function liveText(){ const wrong = log.length - score; return `Tačno: ${score} · Netačno: ${wrong}`; }
+
+function next(){
+  if (!answered) return;
+  idx++;
+  if (idx < test.length) showQ(); else showResult();
+}
+
+function showResult(){
+  $("prog").style.width = "100%";
+  $("qnum").textContent = "Kraj kviza"; $("live").textContent = "";
+  clearSave();
+  const pct = Math.round(score/test.length*100);
+  const wrong = log.filter(l=>!l.ok);
+  const c = $("card");
+  c.innerHTML = `<div style="text-align:center"><div>Rezultat</div><div class="score">${score} / ${test.length}</div><div>${pct}% · netačnih: ${wrong.length}</div></div>
+    <div class="review"></div>
+    <div class="actions" style="margin-top:14px">
+      ${wrong.length ? `<button class="btn sec" id="retry">Ponovi samo netačna (${wrong.length})</button>` : ""}
+      <button class="btn" id="again">Ponovo sva pitanja →</button></div>`;
+  const r = c.querySelector(".review");
+  const add = (txt, cls) => { const d=document.createElement("div"); d.className=cls; d.textContent=txt; r.appendChild(d); };
+  if (wrong.length) add("Netačno odgovorena pitanja (tačan odgovor posle strelice):", "");
+  wrong.forEach(l=>add("✗ "+l.q.replace(/\n/g," ")+" → "+l.a, "r-bad"));
+  if (!wrong.length) add("Sve tačno! 🎉", "r-ok");
+  $("again").onclick = () => newTest(); $("again").focus();
+  if (wrong.length) $("retry").onclick = () => newTest(shuffle(wrong.map(l=>l.i)));
+}
+
+function renderTotal(){
+  $("total").textContent = allTotal ? `Ukupno do sada: ${allRight} / ${allTotal} tačnih (${Math.round(allRight/allTotal*100)}%) · ${Q.length} pitanja u bazi` : `${Q.length} pitanja u bazi`;
+}
+
+document.addEventListener("keydown", e=>{
+  if ($("zoom").style.display === "flex"){ if (e.key==="Escape"||e.key==="Enter"){ e.preventDefault(); $("zoom").style.display="none"; } return; }
+  if (["1","2","3","4"].includes(e.key) && !answered){ const o=document.querySelectorAll(".opt")[+e.key-1]; if(o) pick(o); }
+  else if (e.key==="Enter"){ e.preventDefault(); const b=$("next")||$("again"); if(b && !b.disabled) b.click(); }
+});
+
+buildFilters(); if (!resume()) newTest();
+</script>
+</body>
+</html>
